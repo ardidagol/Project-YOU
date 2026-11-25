@@ -1,0 +1,73 @@
+services:
+  # =========================================================================
+  # 1. DATABASE POSTGRESQL
+  # =========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: homestudio_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: homestudio_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d homestudio_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - homestudio_net
+
+  # =========================================================================
+  # 2. BACKEND PYTHON (FASTAPI + OOP CONTROLLER & DAL)
+  # =========================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: homestudio_backend
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/homestudio_db
+      - SECRET_KEY=super-secret-key-project-you-2026-very-secure
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - homestudio_net
+
+  # =========================================================================
+  # 3. FRONTEND NUXT 3 (STYLE THEME STANDARD)
+  # =========================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: homestudio_frontend
+    restart: always
+    environment:
+      - NUXT_PUBLIC_API_BASE=http://localhost:8000/api
+      - NUXT_PUBLIC_BACKEND_BASE=http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - homestudio_net
+
+volumes:
+  pgdata:
+
+networks:
+  homestudio_net:
+    driver: bridge

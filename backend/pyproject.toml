@@ -1,0 +1,13 @@
+[tool.pyrefly]
+python-version = "3.11"
+python-interpreter-path = ".venv/Scripts/python.exe"
+search-path = [
+    ".",
+    ".."
+]
+site-packages-path = [
+    ".venv/Lib/site-packages"
+]
+project-includes = [
+    "**/*.py"
+]

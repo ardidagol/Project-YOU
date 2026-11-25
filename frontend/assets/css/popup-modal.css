@@ -1,0 +1,164 @@
+/* ==========================================================================
+   Popup Modal Alert & Confirmation Dialog
+   Pusat Notifikasi Popup Elegan & Modern (Project YOU)
+   ========================================================================== */
+.popup-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  animation: popupFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.popup-modal-dialog {
+  background: var(--card-bg, #ffffff);
+  border-radius: 18px;
+  width: 100%;
+  max-width: 440px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border-color, #e2e8f0);
+  padding: 1.85rem 1.65rem 1.5rem;
+  text-align: center;
+  animation: popupScaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+@keyframes popupFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes popupScaleUp {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.popup-modal-icon-wrapper {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  margin: 0 auto 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  position: relative;
+}
+
+.popup-modal-icon-wrapper.success {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.08);
+}
+
+.popup-modal-icon-wrapper.error {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.08);
+}
+
+.popup-modal-icon-wrapper.warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.08);
+}
+
+.popup-modal-icon-wrapper.info {
+  background: rgba(99, 102, 241, 0.14);
+  color: #6366f1;
+  box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.08);
+}
+
+.popup-modal-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-dark, #0f172a);
+  margin: 0 0 0.5rem 0;
+  line-height: 1.3;
+}
+
+.popup-modal-desc {
+  font-size: 0.92rem;
+  color: var(--text-gray, #64748b);
+  margin: 0 0 1.5rem 0;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.popup-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.popup-modal-btn {
+  padding: 0.65rem 1.5rem;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: none;
+  min-width: 120px;
+}
+
+.popup-modal-btn.btn-primary {
+  background: var(--primary, #3b9d82);
+  color: #ffffff;
+}
+
+.popup-modal-btn.btn-primary:hover {
+  background: var(--primary-hover, #2e7d69);
+  filter: brightness(0.95);
+}
+
+.popup-modal-btn.btn-danger {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.popup-modal-btn.btn-danger:hover {
+  background: #dc2626;
+}
+
+.popup-modal-btn.btn-secondary {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.popup-modal-btn.btn-secondary:hover {
+  background: #e2e8f0;
+}
+
+/* Dark Mode Overrides */
+[data-theme="dark"] .popup-modal-dialog {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="dark"] .popup-modal-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .popup-modal-desc {
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .popup-modal-btn.btn-secondary {
+  background: #334155;
+  color: #cbd5e1;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .popup-modal-btn.btn-secondary:hover {
+  background: #475569;
+}

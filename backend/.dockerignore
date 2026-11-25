@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+homestudio_dev.db
+uploads/videos/*
+uploads/clips/*
+uploads/snapshots/*
+.git
