@@ -112,7 +112,15 @@ def refresh_token(
     """Memperbarui access token YouTube secara manual atau otomatis."""
     service = YouTubeService(db)
     try:
-        return service.refresh_access_token(force=True)
+        result = service.refresh_access_token(force=True)
+        if result.get("warning") and not result.get("refreshed"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result["warning"])
+        return {
+            "success": True,
+            "refreshed": result.get("refreshed", False),
+            "token_expiry": result.get("token_expiry"),
+            "last_refresh_at": result.get("last_refresh_at")
+        }
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 

@@ -40,6 +40,9 @@ DEFAULT_SETTINGS = {
     'refresh_token': '',
     'access_token': '',
     'token_expiry': '0',
+    'auto_refresh_enabled': '1',
+    'last_refresh_at': '',
+    'last_refresh_error': '',
     'scheduler_enabled': '0',
     'scheduler_folder': '',
     'scheduler_interval_minutes': '30',
@@ -83,10 +86,39 @@ class YouTubeService:
 
     def save_settings(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Menyimpan data pengaturan YouTube."""
-        # Jangan simpan masking '***'
-        filtered = {k: v for k, v in data.items() if not (k == 'access_token' and v == '***')}
+        # Jangan simpan masking '***', rapikan spasi kredensial OAuth
+        filtered = {}
+        cred_updated = False
+        for k, v in data.items():
+            if k == 'access_token' and v == '***':
+                continue
+            if k in ('client_id', 'client_secret', 'refresh_token') and isinstance(v, str):
+                filtered[k] = v.strip()
+                cred_updated = True
+            else:
+                filtered[k] = v
+        if cred_updated:
+            filtered['last_refresh_error'] = ''
         self.yt_dal.set_settings(filtered)
         return {"success": True, "message": "Pengaturan YouTube berhasil disimpan!"}
+
+    def _parse_oauth_error(self, res: requests.Response) -> str:
+        """Memformat pesan error Google OAuth2 agar mudah dipahami."""
+        try:
+            err_json = res.json()
+            err_code = err_json.get('error', '')
+            err_desc = err_json.get('error_description', '') or res.text
+        except Exception:
+            err_code = ''
+            err_desc = res.text
+
+        if err_code == 'invalid_grant':
+            return (
+                f"Refresh Token ditolak/kedaluwarsa ({err_desc}). "
+                "Pastikan OAuth Consent Screen di Google Cloud sudah di-Publish (In Production) "
+                "agar token tidak hangus setiap 7 hari, lalu ambil Refresh Token baru."
+            )
+        return f"{err_code}: {err_desc}".strip(': ')
 
     # =====================================================================
     # GOOGLE OAUTH2 FLOW
@@ -121,7 +153,7 @@ class YouTubeService:
 
         token_url = "https://oauth2.googleapis.com/token"
         payload = {
-            'code': code,
+            'code': code.strip(),
             'client_id': client_id,
             'client_secret': client_secret,
             'redirect_uri': redirect_uri,
@@ -129,7 +161,7 @@ class YouTubeService:
         }
         res = requests.post(token_url, data=payload, timeout=15)
         if not res.ok:
-            raise ValueError(f"Gagal menukar token: {res.text}")
+            raise ValueError(f"Gagal menukar token: {self._parse_oauth_error(res)}")
 
         data = res.json()
         now_ms = int(time.time() * 1000)
@@ -138,21 +170,24 @@ class YouTubeService:
 
         updates = {
             'access_token': data.get('access_token', ''),
-            'token_expiry': str(new_expiry)
+            'token_expiry': str(new_expiry),
+            'last_refresh_at': datetime.utcnow().isoformat() + 'Z',
+            'last_refresh_error': ''
         }
         if data.get('refresh_token'):
-            updates['refresh_token'] = data.get('refresh_token')
+            updates['refresh_token'] = data.get('refresh_token').strip()
 
         self.yt_dal.set_settings(updates)
         return {
             "success": True,
             "has_refresh_token": bool(data.get('refresh_token')),
             "access_token": data.get('access_token'),
-            "token_expiry": new_expiry
+            "token_expiry": new_expiry,
+            "last_refresh_at": updates['last_refresh_at']
         }
 
     def refresh_access_token(self, force: bool = False) -> Dict[str, Any]:
-        """Memperbarui Access Token Google menggunakan Refresh Token."""
+        """Memperbarui Access Token Google secara otomatis menggunakan Refresh Token."""
         settings = self.yt_dal.get_all_settings()
         client_id = settings.get('client_id', '').strip()
         client_secret = settings.get('client_secret', '').strip()
@@ -161,11 +196,12 @@ class YouTubeService:
         expiry = int(settings.get('token_expiry', 0) or 0)
         now_ms = int(time.time() * 1000)
 
-        # Jika masih valid (lebih dari 60 detik) dan tidak force refresh
-        if not force and access_token and now_ms < (expiry - 60000):
+        # Jika masih valid (> 5 menit sebelum kedaluwarsa) dan tidak force refresh
+        if not force and access_token and now_ms < (expiry - 300000):
             return {
                 "access_token": access_token,
                 "token_expiry": expiry,
+                "last_refresh_at": settings.get('last_refresh_at', ''),
                 "refreshed": False
             }
 
@@ -173,6 +209,7 @@ class YouTubeService:
             return {
                 "access_token": access_token,
                 "token_expiry": expiry,
+                "last_refresh_at": settings.get('last_refresh_at', ''),
                 "refreshed": False,
                 "warning": "Client ID, Secret, atau Refresh Token belum dikonfigurasi lengkap."
             }
@@ -186,22 +223,67 @@ class YouTubeService:
         }
         res = requests.post(token_url, data=payload, timeout=15)
         if not res.ok:
-            raise ValueError(f"Gagal refresh token Google: {res.text}")
+            err_msg = self._parse_oauth_error(res)
+            self.yt_dal.set_settings({'last_refresh_error': err_msg})
+            raise ValueError(f"Gagal refresh token Google: {err_msg}")
 
         data = res.json()
         new_token = data.get('access_token')
+        if not new_token:
+            err_msg = "Google OAuth tidak mengembalikan access_token baru."
+            self.yt_dal.set_settings({'last_refresh_error': err_msg})
+            raise ValueError(err_msg)
+
         expires_in = int(data.get('expires_in', 3600))
         new_expiry = now_ms + (expires_in * 1000)
+        refreshed_at = datetime.utcnow().isoformat() + 'Z'
 
-        self.yt_dal.set_settings({
+        updates = {
             'access_token': new_token,
-            'token_expiry': str(new_expiry)
-        })
+            'token_expiry': str(new_expiry),
+            'last_refresh_at': refreshed_at,
+            'last_refresh_error': ''
+        }
+        # Jika Google melakukan rotasi refresh_token, simpan yang terbaru
+        if data.get('refresh_token'):
+            updates['refresh_token'] = data.get('refresh_token').strip()
+
+        self.yt_dal.set_settings(updates)
 
         return {
             "access_token": new_token,
             "token_expiry": new_expiry,
+            "last_refresh_at": refreshed_at,
             "refreshed": True
+        }
+
+    def auto_refresh_if_needed(self, buffer_ms: int = 600000) -> Dict[str, Any]:
+        """
+        Dipanggil oleh background worker:
+        Memperbarui access_token secara otomatis jika auto_refresh_enabled aktif
+        dan token belum ada atau mendekati masa kedaluwarsa (default 10 menit sebelum habis).
+        """
+        settings = self.yt_dal.get_all_settings()
+        if settings.get('auto_refresh_enabled', '1') == '0':
+            return {"skipped": True, "reason": "disabled"}
+
+        client_id = settings.get('client_id', '').strip()
+        client_secret = settings.get('client_secret', '').strip()
+        refresh_token = settings.get('refresh_token', '').strip()
+        if not client_id or not client_secret or not refresh_token:
+            return {"skipped": True, "reason": "unconfigured"}
+
+        access_token = settings.get('access_token', '').strip()
+        expiry = int(settings.get('token_expiry', 0) or 0)
+        now_ms = int(time.time() * 1000)
+
+        if not access_token or now_ms >= (expiry - buffer_ms):
+            return self.refresh_access_token(force=True)
+
+        return {
+            "skipped": True,
+            "reason": "still_valid",
+            "token_expiry": expiry
         }
 
     # =====================================================================
@@ -273,6 +355,15 @@ class YouTubeService:
         }
 
         init_resp = requests.post(init_url, json=metadata, headers=init_headers, timeout=30)
+        # Jika access token ditolak (401), paksa refresh dari refresh_token lalu coba ulang 1x
+        if init_resp.status_code == 401:
+            refreshed = self.refresh_access_token(force=True)
+            new_token = refreshed.get('access_token')
+            if not new_token:
+                raise ValueError(refreshed.get('warning') or "Token Google OAuth kedaluwarsa dan gagal diperbarui.")
+            init_headers["Authorization"] = f"Bearer {new_token}"
+            init_resp = requests.post(init_url, json=metadata, headers=init_headers, timeout=30)
+
         if not init_resp.ok:
             raise ValueError(f"Inisialisasi upload ke YouTube gagal ({init_resp.status_code}): {init_resp.text}")
 

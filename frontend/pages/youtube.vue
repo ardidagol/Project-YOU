@@ -954,24 +954,44 @@
           />
         </div>
 
-        <!-- Status Access Token & Uji Button -->
-        <div class="status-footer-row">
-          <div class="status-footer-text">
-            <strong>Status Access Token Aktif:</strong>
-            <span :class="isOAuthConnected ? 'text-success' : 'text-danger'" style="margin-left: 6px; font-weight: 700;">
-              {{ isOAuthConnected ? 'Token Aktif &amp; Terhubung' : 'Belum ada token aktif atau sudah kedaluwarsa.' }}
-            </span>
+        <!-- Auto-Refresh Token Toggle & Status -->
+        <div class="status-footer-row" style="flex-wrap: wrap; gap: 12px;">
+          <div class="status-footer-text" style="flex: 1; min-width: 240px;">
+            <div>
+              <strong>Status Koneksi OAuth:</strong>
+              <span :class="oauthStatusClass" style="margin-left: 6px; font-weight: 700;">
+                {{ oauthStatusText }}
+              </span>
+            </div>
+            <div style="font-size: 12px; color: var(--text-gray); margin-top: 4px;">
+              <span>Auto-Refresh Background (tiap 5 menit): </span>
+              <strong :class="isAutoRefreshEnabled ? 'text-success' : 'text-danger'">
+                {{ isAutoRefreshEnabled ? 'AKTIF' : 'NONAKTIF' }}
+              </strong>
+              <span v-if="tokenExpiryText"> &bull; Berlaku s/d: <b>{{ tokenExpiryText }}</b></span>
+              <span v-if="settings.last_refresh_at"> &bull; Terakhir diperbarui: <b>{{ formatTime(settings.last_refresh_at) }}</b></span>
+            </div>
+            <div v-if="settings.last_refresh_error" class="text-danger" style="font-size: 12px; margin-top: 4px; font-weight: 600;">
+              <i class="ti ti-alert-triangle"></i> {{ settings.last_refresh_error }}
+            </div>
           </div>
-          <button 
-            type="button" 
-            class="btn-hero-settings"
-            :disabled="isTestingToken"
-            @click="testOAuthToken"
-          >
-            <i class="ti ti-loader-2 spin-anim" v-if="isTestingToken"></i>
-            <i class="ti ti-refresh" v-else></i>
-            <span>{{ isTestingToken ? 'Menguji Token...' : 'Uji Refresh Token Sekarang' }}</span>
-          </button>
+
+          <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; font-weight: 600;">
+              <input type="checkbox" v-model="isAutoRefreshEnabled" @change="saveOAuthSettings" />
+              <span>Auto-Refresh Token</span>
+            </label>
+            <button 
+              type="button" 
+              class="btn-hero-settings"
+              :disabled="isTestingToken"
+              @click="testOAuthToken"
+            >
+              <i class="ti ti-loader-2 spin-anim" v-if="isTestingToken"></i>
+              <i class="ti ti-refresh" v-else></i>
+              <span>{{ isTestingToken ? 'Memperbarui...' : 'Perbarui & Uji Token Sekarang' }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1069,7 +1089,7 @@
           </div>
 
           <div class="guide-callout-box">
-            <b>PENTING: Daftarkan Test Users!</b> Masuk ke <i>APIs &amp; Services &gt; OAuth consent screen</i>. Pilih User Type: <b>External</b>. Pada tahap <i>Test Users</i>, klik <b>+ ADD USERS</b> dan masukkan alamat email Gmail/YouTube Anda. Hanya email yang didaftarkan di sini yang diizinkan membuat token.
+            <b>PENTING (Agar Refresh Token Tidak Hangus Tiap 7 Hari!):</b> Masuk ke <i>APIs &amp; Services &gt; OAuth consent screen</i>, pilih User Type: <b>External</b>. Setelah selesai setup, klik tombol <b>"PUBLISH APP"</b> (ubah status dari <i>Testing</i> menjadi <b>In Production</b>). Jika status masih <i>Testing</i>, Google otomatis mematikan Refresh Token setiap 7 hari! (Untuk pemakaian pribadi tidak perlu verifikasi Google, cukup klik <i>Advanced &gt; Go to ... (unsafe)</i> saat login).
           </div>
 
           <div class="guide-instruction-list">
@@ -1260,6 +1280,10 @@ const settings = ref({
   client_id: '',
   client_secret: '',
   refresh_token: '',
+  token_expiry: '0',
+  auto_refresh_enabled: '1',
+  last_refresh_at: '',
+  last_refresh_error: '',
   default_title_format: '{filename} - Project YOU',
   default_description: `🎬 PROJECT YOU - KONTEN & MEDIA\nTanggal: {date}\nFile: {filename}\n\n📌 VIDEO HIGHLIGHTS:\n- Diproduksi dengan Project YOU`,
   default_tags: 'project-you, video, vlog, tutorial, shorts, konten',
@@ -1269,8 +1293,36 @@ const settings = ref({
   gdrive_folder_id: ''
 })
 
+const isAutoRefreshEnabled = computed({
+  get: () => settings.value.auto_refresh_enabled !== '0',
+  set: (val) => {
+    settings.value.auto_refresh_enabled = val ? '1' : '0'
+  }
+})
+
 const isOAuthConnected = computed(() => {
-  return !!(settings.value.client_id && settings.value.refresh_token)
+  return !!(settings.value.client_id && settings.value.refresh_token && !settings.value.last_refresh_error)
+})
+
+const oauthStatusClass = computed(() => {
+  if (settings.value.last_refresh_error) return 'text-danger'
+  return isOAuthConnected.value ? 'text-success' : 'text-danger'
+})
+
+const oauthStatusText = computed(() => {
+  if (settings.value.last_refresh_error) return 'Refresh Token Kedaluwarsa / Perlu Diperbarui'
+  if (!settings.value.client_id || !settings.value.refresh_token) return 'Belum ada token aktif atau belum lengkap.'
+  return 'Token Aktif & Auto-Refresh Siap'
+})
+
+const tokenExpiryText = computed(() => {
+  const exp = Number(settings.value.token_expiry || 0)
+  if (!exp) return ''
+  try {
+    return new Date(exp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return ''
+  }
 })
 
 const handleDrop = (e) => {
@@ -1376,12 +1428,14 @@ const saveOAuthSettings = async () => {
     await $fetch(`${apiBase}/youtube/settings`, {
       method: 'POST',
       body: {
-        client_id: settings.value.client_id,
-        client_secret: settings.value.client_secret,
-        refresh_token: settings.value.refresh_token
+        client_id: settings.value.client_id.trim(),
+        client_secret: settings.value.client_secret.trim(),
+        refresh_token: (settings.value.refresh_token || '').trim(),
+        auto_refresh_enabled: settings.value.auto_refresh_enabled || '1'
       }
     })
-    showSuccess('Kredensial OAuth berhasil disimpan ke database! 🔑', 'Kredensial Disimpan')
+    await fetchSettings()
+    showSuccess('Kredensial OAuth & pengaturan Auto-Refresh berhasil disimpan ke database! 🔑', 'Kredensial Disimpan')
   } catch (err) {
     showError('Gagal menyimpan kredensial: ' + (err?.data?.detail || err.message), 'Gagal Simpan')
   } finally {
@@ -1440,17 +1494,29 @@ const copyText = (text, label) => {
 }
 
 const testOAuthToken = async () => {
-  if (!settings.value.client_id || !settings.value.refresh_token) {
-    showWarning('Silakan masukkan Client ID dan Refresh Token terlebih dahulu sebelum menguji koneksi.', 'Kredensial Belum Lengkap')
+  if (!settings.value.client_id || !settings.value.client_secret || !settings.value.refresh_token) {
+    showWarning('Silakan masukkan Client ID, Client Secret, dan Refresh Token terlebih dahulu sebelum menguji koneksi.', 'Kredensial Belum Lengkap')
     return
   }
   isTestingToken.value = true
   try {
+    // Simpan input kredensial terbaru terlebih dahulu sebelum memaksa refresh token
+    await $fetch(`${apiBase}/youtube/settings`, {
+      method: 'POST',
+      body: {
+        client_id: settings.value.client_id.trim(),
+        client_secret: settings.value.client_secret.trim(),
+        refresh_token: settings.value.refresh_token.trim(),
+        auto_refresh_enabled: settings.value.auto_refresh_enabled || '1'
+      }
+    })
     await $fetch(`${apiBase}/youtube/refresh-token`, {
       method: 'POST'
     })
+    await fetchSettings()
     showSuccess('Kredensial OAuth valid dan Access Token aktif berhasil diperbarui dari Google! 🚀', 'Koneksi Berhasil')
   } catch (err) {
+    await fetchSettings()
     showError('Uji token gagal: ' + (err?.data?.detail || err.message), 'Token Tidak Valid')
   } finally {
     isTestingToken.value = false

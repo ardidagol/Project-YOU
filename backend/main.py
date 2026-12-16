@@ -12,6 +12,7 @@ Dilengkapi:
 """
 
 import sys
+import asyncio
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -23,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.config import settings
 from app.seed import seed_database
+from app.core.database import SessionLocal
+from app.services.youtube_service import YouTubeService
 from app.controllers import (
     auth_router,
     rbac_router,
@@ -33,11 +36,31 @@ from app.controllers import (
     user_router
 )
 
+def _run_youtube_token_refresh_once():
+    """Menjalankan pengecekan & auto-refresh token YouTube dalam sesi DB terpisah."""
+    db = SessionLocal()
+    try:
+        service = YouTubeService(db)
+        res = service.auto_refresh_if_needed()
+        if res.get("refreshed"):
+            print(" 🔄 [YOUTUBE AUTO-REFRESH] Access token YouTube berhasil diperbarui otomatis!")
+    except Exception as exc:
+        print(f" ⚠️ [YOUTUBE AUTO-REFRESH] Gagal memperbarui token: {exc}")
+    finally:
+        db.close()
+
+async def _youtube_token_refresh_worker():
+    """Background worker berkala setiap 5 menit untuk menjaga token YouTube tetap aktif."""
+    await asyncio.sleep(5)
+    while True:
+        await asyncio.to_thread(_run_youtube_token_refresh_once)
+        await asyncio.sleep(300)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     Eksekusi saat aplikasi mulai berjalan:
-    Otomatis membuat tabel dan melakukan seeding akun default (Admin, Operator, Viewer).
+    Otomatis membuat tabel, seeding akun default, dan menjalankan background auto-refresh token YouTube.
     """
     print("=" * 60)
     print(" 🚀 MEMULAI SERVER PROJECT YOU (PYTHON FASTAPI)")
@@ -45,8 +68,17 @@ async def lifespan(app: FastAPI):
     seed_database()
     print(" ✅ Database siap digunakan!")
     print(f" 📖 Dokumentasi Swagger API: http://localhost:8000/docs")
-    yield
-    print("🛑 Mematikan server...")
+    refresh_task = asyncio.create_task(_youtube_token_refresh_worker())
+    print(" 🔄 Background worker Auto-Refresh Token YouTube aktif (tiap 5 menit).")
+    try:
+        yield
+    finally:
+        refresh_task.cancel()
+        try:
+            await refresh_task
+        except asyncio.CancelledError:
+            pass
+        print("🛑 Mematikan server...")
 
 # Inisialisasi Aplikasi FastAPI
 app = FastAPI(
