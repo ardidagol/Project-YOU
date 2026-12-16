@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: postgres123
       POSTGRES_DB: projectyou_db
     ports:
-      - "5433:5432"
+      - "5435:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -36,7 +36,7 @@ services:
       - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/projectyou_db
       - SECRET_KEY=super-secret-key-project-you-2026-very-secure
     ports:
-      - "8000:8000"
+      - "8100:8000"
     volumes:
       - ./backend:/app
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
@@ -56,10 +56,10 @@ services:
     container_name: projectyou_frontend
     restart: always
     environment:
-      - NUXT_PUBLIC_API_BASE=http://localhost:8000/api
-      - NUXT_PUBLIC_BACKEND_BASE=http://localhost:8000
+      - NUXT_PUBLIC_API_BASE=http://localhost:8100/api
+      - NUXT_PUBLIC_BACKEND_BASE=http://localhost:8100
     ports:
-      - "3000:3000"
+      - "3100:3000"
     depends_on:
       - backend
     networks:

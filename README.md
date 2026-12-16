@@ -87,9 +87,9 @@ Cukup jalankan file `run.bat` di Windows atau ketik perintah:
 docker compose up --build
 ```
 Setelah berjalan:
-- **Frontend Nuxt Web**: Buka di browser `http://localhost:3000`
-- **Backend API & Swagger Docs**: Buka di browser `http://localhost:8000/docs`
-- **Database PostgreSQL**: Port `5433` (Username: `postgres`, Password: `postgres123`, DB: `projectyou_db`)
+- **Frontend Nuxt Web**: Buka di browser `http://localhost:3100`
+- **Backend API & Swagger Docs**: Buka di browser `http://localhost:8100/docs`
+- **Database PostgreSQL**: Port `5435` (Username: `postgres`, Password: `postgres123`, DB: `projectyou_db`)
 
 ### Opsi B: Menjalankan Secara Lokal (Tanpa Docker)
 1. **Jalankan Backend Python**:
