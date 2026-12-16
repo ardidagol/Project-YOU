@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
       POSTGRES_DB: projectyou_db
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -36,10 +36,10 @@ services:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres123}@postgres:5432/projectyou_db
       - SECRET_KEY=${SECRET_KEY:-super-secret-key-project-you-2026-very-secure}
     ports:
-      - "8100:8000"
+      - "${BIND_IP:-0.0.0.0}:8100:8000"
     volumes:
       - ./backend:/app
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +59,7 @@ services:
       - NUXT_PUBLIC_API_BASE=http://${SERVER_IP:-localhost}:8100/api
       - NUXT_PUBLIC_BACKEND_BASE=http://${SERVER_IP:-localhost}:8100
     ports:
-      - "3100:3000"
+      - "${BIND_IP:-0.0.0.0}:3100:3000"
     depends_on:
       - backend
     networks:
