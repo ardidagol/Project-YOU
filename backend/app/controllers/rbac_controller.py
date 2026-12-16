@@ -29,6 +29,17 @@ class UpdateUserRolesDto(BaseModel):
 class UpdateRolePermissionsDto(BaseModel):
     permission_ids: List[int]
 
+class ResetUserPasswordDto(BaseModel):
+    new_password: str
+
+class UpdateUserFullDto(BaseModel):
+    username: Optional[str] = None
+    email: Optional[EmailStr] = None
+    full_name: Optional[str] = None
+    role_id: Optional[int] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = None
+
 @router.get("/users", summary="Daftar Semua Pengguna")
 def get_users(
     db: Session = Depends(get_db),
@@ -58,6 +69,72 @@ def create_user(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
+@router.put("/users/{user_id}", summary="Perbarui Data Lengkap Pengguna (Edit Modal)")
+def update_user_full(
+    user_id: int,
+    dto: UpdateUserFullDto,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("rbac:manage"))
+):
+    """
+    Endpoint Edit Lengkap Pengguna via Modal Popup:
+    Mengubah username, email, full_name, role, status aktif/nonaktif, dan password sekaligus.
+    """
+    from app.core.security import hash_password
+    from app.models.entities import Role
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan!")
+
+    # Cek duplikasi username jika diubah (case-insensitive)
+    if dto.username and dto.username.strip().lower() != user.username.lower():
+        from sqlalchemy import func
+        dup = db.query(User).filter(func.lower(User.username) == dto.username.strip().lower()).first()
+        if dup:
+            raise HTTPException(status_code=400, detail="Username sudah digunakan oleh akun lain!")
+        user.username = dto.username.strip()
+
+    # Cek duplikasi email jika diubah (case-insensitive)
+    if dto.email and str(dto.email).strip().lower() != user.email.lower():
+        from sqlalchemy import func
+        dup = db.query(User).filter(func.lower(User.email) == str(dto.email).strip().lower()).first()
+        if dup:
+            raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain!")
+        user.email = str(dto.email).strip()
+
+    if dto.full_name is not None:
+        user.full_name = dto.full_name
+        user.display_name = dto.full_name
+
+    if dto.is_active is not None:
+        user.is_active = dto.is_active
+        user.aktif = dto.is_active
+
+    if dto.role_id is not None:
+        role = db.query(Role).filter(Role.id == dto.role_id).first()
+        if role:
+            user.roles = [role]
+            user.role = role.name.lower()
+
+    if dto.password and dto.password.strip():
+        if len(dto.password.strip()) < 4:
+            raise HTTPException(status_code=400, detail="Password baru minimal 4 karakter!")
+        user.hashed_password = hash_password(dto.password.strip())
+
+    db.commit()
+    db.refresh(user)
+    return {
+        "message": "Data pengguna berhasil diperbarui!",
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "full_name": user.full_name,
+            "is_active": user.is_active,
+            "roles": [r.name for r in user.roles]
+        }
+    }
+
 @router.put("/users/{user_id}/roles", summary="Perbarui Role Pengguna")
 def update_user_roles(
     user_id: int,
@@ -86,6 +163,24 @@ def toggle_user_status(
         return {"message": "Status berhasil diubah!", "is_active": user.is_active}
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+@router.put("/users/{user_id}/password", summary="Reset Password Pengguna")
+def reset_user_password(
+    user_id: int,
+    dto: ResetUserPasswordDto,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("rbac:manage"))
+):
+    """Admin mengubah/mereset password pengguna."""
+    from app.core.security import hash_password
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan!")
+    if len(dto.new_password) < 4:
+        raise HTTPException(status_code=400, detail="Password baru minimal 4 karakter!")
+    user.hashed_password = hash_password(dto.new_password)
+    db.commit()
+    return {"message": f"Password untuk akun '{user.username}' berhasil diperbarui!"}
 
 @router.delete("/users/{user_id}", summary="Hapus Pengguna")
 def delete_user(

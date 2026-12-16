@@ -6,6 +6,7 @@ Mewarisi (Inheritance) BaseDAL.
 """
 
 from typing import Optional, List
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.dal.base_dal import BaseDAL
 from app.models.entities import User, Role
@@ -15,12 +16,16 @@ class UserDAL(BaseDAL[User]):
         super().__init__(User, db)
 
     def get_by_username(self, username: str) -> Optional[User]:
-        """Mencari user berdasarkan username yang unik."""
-        return self.db.query(User).filter(User.username == username).first()
+        """Mencari user berdasarkan username (case-insensitive / kombinasi huruf besar dan kecil)."""
+        if not username:
+            return None
+        return self.db.query(User).filter(func.lower(User.username) == username.strip().lower()).first()
 
     def get_by_email(self, email: str) -> Optional[User]:
-        """Mencari user berdasarkan alamat email."""
-        return self.db.query(User).filter(User.email == email).first()
+        """Mencari user berdasarkan alamat email (case-insensitive)."""
+        if not email:
+            return None
+        return self.db.query(User).filter(func.lower(User.email) == email.strip().lower()).first()
 
     def assign_role(self, user: User, role: Role) -> User:
         """Menambahkan role ke user jika belum ada."""

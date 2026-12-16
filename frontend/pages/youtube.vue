@@ -838,8 +838,32 @@
             type="text" 
             v-model="settings.default_tags" 
             class="meta-text-input" 
-            placeholder="standup, oracle, kalbe, dev-team, ords, daily-sync"
+            placeholder="project-you, video, vlog, tutorial, shorts, konten"
           />
+        </div>
+
+        <!-- 2 Columns: Default Visibilitas & Kategori -->
+        <div class="two-field-grid" style="margin-top: 14px;">
+          <div class="meta-field-group">
+            <label class="meta-field-label font-semibold">Visibilitas Default Video</label>
+            <select v-model="settings.default_privacy" class="form-select">
+              <option value="unlisted">🔒 Unlisted (Hanya yang punya link - Rekomendasi)</option>
+              <option value="public">🌐 Public (Publik - Terbuka untuk umum)</option>
+              <option value="private">👁️ Private (Pribadi - Hanya Anda)</option>
+            </select>
+            <span class="field-hint">Visibilitas yang otomatis dipakai saat upload terjadwal (Scheduler).</span>
+          </div>
+
+          <div class="meta-field-group">
+            <label class="meta-field-label font-semibold">Kategori Default Video</label>
+            <select v-model="settings.default_category" class="form-select">
+              <option value="28">Sains &amp; Teknologi (28)</option>
+              <option value="22">Orang &amp; Blog (22)</option>
+              <option value="24">Hiburan / Entertainment (24)</option>
+              <option value="27">Pendidikan / Tutorial (27)</option>
+            </select>
+            <span class="field-hint">Kategori channel YouTube untuk konten video ini.</span>
+          </div>
         </div>
       </div>
 
@@ -1236,10 +1260,12 @@ const settings = ref({
   client_id: '',
   client_secret: '',
   refresh_token: '',
-  default_title_format: '[Daily Standup] {filename}',
-  default_description: `■ AGENDA & CATATAN STANDUP TIM ORACLE\nTanggal: {date}\nFile: {filename}\nTim: Oracle & ORDS DEV\n\n★ POIN PROGRESS:\n- [x] Task 1:\n- [ ] Task On-Progress:`,
-  default_tags: 'standup, oracle, kalbe, dev-team, ords, daily-sync',
-  scheduler_folder: 'D:\\Videos\\Teras Studio',
+  default_title_format: '{filename} - Project YOU',
+  default_description: `🎬 PROJECT YOU - KONTEN & MEDIA\nTanggal: {date}\nFile: {filename}\n\n📌 VIDEO HIGHLIGHTS:\n- Diproduksi dengan Project YOU`,
+  default_tags: 'project-you, video, vlog, tutorial, shorts, konten',
+  default_privacy: 'unlisted',
+  default_category: '28',
+  scheduler_folder: 'D:\\Videos\\Project YOU',
   gdrive_folder_id: ''
 })
 
@@ -1379,7 +1405,9 @@ const saveTemplateSettings = async () => {
       body: {
         default_title_format: settings.value.default_title_format,
         default_description: settings.value.default_description,
-        default_tags: settings.value.default_tags
+        default_tags: settings.value.default_tags,
+        default_privacy: settings.value.default_privacy || 'unlisted',
+        default_category: settings.value.default_category || '28'
       }
     })
     showSuccess('Template judul, deskripsi & tags berhasil disimpan! 📋', 'Template Disimpan')

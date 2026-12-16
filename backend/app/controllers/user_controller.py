@@ -8,6 +8,7 @@ maupun sistem autentikasi Project YOU.
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.entities import User
@@ -72,7 +73,10 @@ def create_studio_user(payload: CreateOrUpdateUserRequest, db: Session = Depends
     av_col = payload.avatarColor or payload.avatar_color or "#6366f1"
     raw_pass = payload.password or "teras123"
 
-    user = db.query(User).filter((User.username == username) | (User.email == email)).first()
+    user = db.query(User).filter(
+        (func.lower(User.username) == username.strip().lower()) | 
+        (func.lower(User.email) == email.strip().lower())
+    ).first()
     if not user:
         user = User(
             username=username,
@@ -122,7 +126,10 @@ def update_studio_user(param: str, payload: Dict[str, Any], db: Session = Depend
     if param.isdigit():
         user = db.query(User).filter(User.id == int(param)).first()
     else:
-        user = db.query(User).filter((User.username == param) | (User.kode == param.upper())).first()
+        user = db.query(User).filter(
+            (func.lower(User.username) == param.strip().lower()) | 
+            (User.kode == param.upper())
+        ).first()
 
     if not user:
         raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")
@@ -156,7 +163,10 @@ def delete_studio_user(param: str, db: Session = Depends(get_db)):
     if param.isdigit():
         user = db.query(User).filter(User.id == int(param)).first()
     else:
-        user = db.query(User).filter((User.username == param) | (User.kode == param.upper())).first()
+        user = db.query(User).filter(
+            (func.lower(User.username) == param.strip().lower()) | 
+            (User.kode == param.upper())
+        ).first()
 
     if not user:
         raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan")

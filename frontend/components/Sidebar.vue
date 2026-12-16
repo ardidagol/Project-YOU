@@ -80,39 +80,7 @@
           </NuxtLink>
         </li>
 
-        <li class="menu-section-label" v-if="!isCollapsed">
-          <span>SECURITY & NETWORK</span>
-        </li>
 
-        <!-- Menu CCTV Monitor -->
-        <li :class="{ 'active': route.path === '/cctv' && route.query.tab !== 'external' }">
-          <NuxtLink to="/cctv" :title="isCollapsed ? 'CCTV Monitor' : ''">
-            <span class="menu-icon">
-              <i class="ti ti-camera"></i>
-            </span>
-            <span v-if="!isCollapsed" class="menu-label">CCTV Monitor</span>
-          </NuxtLink>
-        </li>
-
-        <!-- Menu CCTV Pantau Himatech (External Web) -->
-        <li :class="{ 'active': route.path === '/cctv' && route.query.tab === 'external' }">
-          <NuxtLink to="/cctv?tab=external" :title="isCollapsed ? 'Pantau Himatech' : ''">
-            <span class="menu-icon">
-              <i class="ti ti-world"></i>
-            </span>
-            <span v-if="!isCollapsed" class="menu-label">Pantau Himatech</span>
-          </NuxtLink>
-        </li>
-
-        <!-- Menu Network Monitor -->
-        <li :class="{ 'active': route.path === '/network' }">
-          <NuxtLink to="/network" :title="isCollapsed ? 'Network Monitor' : ''">
-            <span class="menu-icon">
-              <i class="ti ti-router"></i>
-            </span>
-            <span v-if="!isCollapsed" class="menu-label">Network Monitor</span>
-          </NuxtLink>
-        </li>
 
         <li class="menu-section-label" v-if="!isCollapsed">
           <span>SISTEM</span>

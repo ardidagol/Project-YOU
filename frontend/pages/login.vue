@@ -10,7 +10,7 @@
           PROJECT YOU
         </h2>
         <p style="font-size: 13px; color: var(--text-gray); margin: 0;">
-          Sistem Terpadu RBAC, Video Clipper, CCTV & Network
+          Sistem Terpadu RBAC, Video Editor & YouTube Studio
         </p>
       </div>
 
@@ -62,44 +62,6 @@
           <span>{{ isLoading ? 'Sedang Masuk...' : 'Masuk ke Sistem' }}</span>
         </button>
       </form>
-
-      <!-- Tombol Cepat Demo Kredensial untuk Pengujian Pemula -->
-      <div style="margin-top: 24px; padding-top: 18px; border-top: 1px dashed var(--border-color);">
-        <p style="font-size: 12px; font-weight: 700; color: var(--text-gray); text-transform: uppercase; margin-bottom: 10px; text-align: center;">
-          ⚡ Tombol Cepat Akun Demo (Untuk Belajar):
-        </p>
-        <div style="display: flex; gap: 8px; flex-direction: column;">
-          <button 
-            type="button" 
-            class="btn btn-secondary" 
-            style="font-size: 12px; padding: 6px 12px; justify-content: space-between;"
-            @click="fillCredentials('admin', 'admin123')"
-          >
-            <span>👑 <strong>ADMIN</strong> (Semua Fitur)</span>
-            <span class="badge bg-label-primary">admin / admin123</span>
-          </button>
-
-          <button 
-            type="button" 
-            class="btn btn-secondary" 
-            style="font-size: 12px; padding: 6px 12px; justify-content: space-between;"
-            @click="fillCredentials('operator', 'operator123')"
-          >
-            <span>🛠️ <strong>OPERATOR</strong> (Media, CCTV, Network)</span>
-            <span class="badge bg-label-info">operator / operator123</span>
-          </button>
-
-          <button 
-            type="button" 
-            class="btn btn-secondary" 
-            style="font-size: 12px; padding: 6px 12px; justify-content: space-between;"
-            @click="fillCredentials('viewer', 'viewer123')"
-          >
-            <span>👁️ <strong>VIEWER</strong> (Hanya Lihat Monitor)</span>
-            <span class="badge bg-label-secondary">viewer / viewer123</span>
-          </button>
-        </div>
-      </div>
     </div>
   </div>
 </template>
@@ -113,19 +75,13 @@ const { setAuth } = useAuth()
 const { apiFetch } = useApi()
 
 const form = reactive({
-  username: 'admin',
-  password: 'admin123'
+  username: '',
+  password: ''
 })
 
 const showPassword = ref(false)
 const isLoading = ref(false)
 const errorMessage = ref('')
-
-const fillCredentials = (u, p) => {
-  form.username = u
-  form.password = p
-  errorMessage.value = ''
-}
 
 const handleLogin = async () => {
   isLoading.value = true
@@ -134,7 +90,7 @@ const handleLogin = async () => {
     const res = await apiFetch('/auth/login', {
       method: 'POST',
       body: {
-        username: form.username,
+        username: form.username.trim(),
         password: form.password
       }
     })

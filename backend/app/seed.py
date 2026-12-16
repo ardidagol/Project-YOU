@@ -3,13 +3,14 @@ Database Seeder Module
 ======================
 Mengisi database secara otomatis saat pertama kali aplikasi dijalankan.
 Membuat Master Permissions, Roles (ADMIN, OPERATOR, VIEWER), Akun Pengguna Bawaan,
-dan Perangkat Demo (CCTV & Network Devices).
+dan Perangkat Demo Smart Home & Studio.
 """
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import SessionLocal, Base, engine
 from app.core.security import hash_password
-from app.models.entities import User, Role, Permission, CCTVCamera, NetworkDevice, ExternalCCTV
+from app.models.entities import User, Role, Permission
 
 # pyrefly: ignore[bad-function-definition]
 def seed_database(db: Session = None):
@@ -53,12 +54,6 @@ def seed_database(db: Session = None):
             # YouTube Module
             {"code": "youtube:view", "name": "Lihat Antrean YouTube", "module": "YOUTUBE", "description": "Dapat melihat status video di YouTube"},
             {"code": "youtube:upload", "name": "Unggah ke YouTube", "module": "YOUTUBE", "description": "Dapat menjadwalkan dan mempublish video ke YouTube"},
-            # CCTV Module
-            {"code": "cctv:view", "name": "Lihat Live CCTV", "module": "CCTV", "description": "Dapat memantau live stream CCTV"},
-            {"code": "cctv:manage", "name": "Kontrol CCTV & Alarm", "module": "CCTV", "description": "Dapat mengubah setting rekaman & pemicu alarm"},
-            # Network Module
-            {"code": "network:view", "name": "Lihat Monitor Jaringan", "module": "NETWORK", "description": "Dapat melihat status perangkat jaringan"},
-            {"code": "network:scan", "name": "Pindai Jaringan (Scan/Ping)", "module": "NETWORK", "description": "Dapat menjalankan ping sweep dan scanner jaringan"},
         ]
 
         perm_dict = {}
@@ -82,19 +77,17 @@ def seed_database(db: Session = None):
             },
             {
                 "name": "OPERATOR",
-                "description": "Operator Studio (Video, YouTube, CCTV, Network)",
+                "description": "Operator Studio (Video & YouTube)",
                 "perms": [
                     "video:view", "video:upload", "video:edit",
-                    "youtube:view", "youtube:upload",
-                    "cctv:view", "cctv:manage",
-                    "network:view", "network:scan"
+                    "youtube:view", "youtube:upload"
                 ]
             },
             {
                 "name": "VIEWER",
-                "description": "Penonton / Tamu (Hanya melihat status monitor)",
+                "description": "Penonton / Tamu (Hanya melihat status)",
                 "perms": [
-                    "video:view", "youtube:view", "cctv:view", "network:view"
+                    "video:view", "youtube:view"
                 ]
             }
         ]
@@ -125,7 +118,7 @@ def seed_database(db: Session = None):
         ]
 
         for udata in default_users:
-            existing_user = db.query(User).filter(User.username == udata["username"]).first()
+            existing_user = db.query(User).filter(func.lower(User.username) == udata["username"].lower()).first()
             if not existing_user:
                 new_user = User(
                     username=udata["username"],
@@ -140,45 +133,7 @@ def seed_database(db: Session = None):
                 db.commit()
                 print(f"[SEED] Akun siap: {udata['username']} / {udata['password']} (Role: {udata['role']})")
 
-        # 4. Buat Perangkat CCTV Demo jika belum ada
-        if db.query(CCTVCamera).count() == 0:
-            demo_cams = [
-                CCTVCamera(name="Pintu Masuk Utama", location="Teras Depan", stream_url="rtsp://192.168.1.20:554/ch1", resolution="1080p FHD", fps=30, status="online", is_recording=True),
-                CCTVCamera(name="Area Parkir & Mobil", location="Garasi", stream_url="rtsp://192.168.1.21:554/ch1", resolution="1080p FHD", fps=30, status="online", is_recording=True),
-                CCTVCamera(name="Ruang Tamu & Studio", location="Lantai 1", stream_url="rtsp://192.168.1.22:554/ch1", resolution="1080p FHD", fps=30, status="online", is_recording=True),
-                CCTVCamera(name="Taman & Gazebo", location="Halaman Belakang", stream_url="rtsp://192.168.1.23:554/ch1", resolution="1080p FHD", fps=25, status="online", is_recording=False),
-            ]
-            db.add_all(demo_cams)
-            db.commit()
-            print("[SEED] 4 Kamera CCTV Default berhasil dibuat.")
-
-        # 4b. Buat CCTV Eksternal Default (pantau.himatech.my.id)
-        if db.query(ExternalCCTV).count() == 0:
-            ext_cctv = ExternalCCTV(
-                name="Pantau Himatech",
-                site_url="https://pantau.himatech.my.id",
-                username="",
-                password="",
-                notes="CCTV monitoring dari pantau.himatech.my.id — isi username & password di form setting.",
-                is_active=True
-            )
-            db.add(ext_cctv)
-            db.commit()
-            print("[SEED] CCTV Eksternal (pantau.himatech.my.id) berhasil didaftarkan.")
-
-        # 5. Buat Perangkat Jaringan Demo jika belum ada
-        if db.query(NetworkDevice).count() == 0:
-            demo_devices = [
-                NetworkDevice(ip_address="192.168.1.1", mac_address="6C:11:BA:32:18:92", hostname="Main Gateway Router", vendor="Indihome / Fiberhome", device_type="router", is_online=True, latency_ms=8.0),
-                NetworkDevice(ip_address="192.168.1.5", mac_address="-", hostname="Studio Master Workstation (Host)", vendor="Windows PC Host", device_type="pc", is_online=True, latency_ms=5.0),
-                NetworkDevice(ip_address="192.168.1.4", mac_address="AE:A9:39:1B:66:A0", hostname="Studio Wireless Client", vendor="Mobile Device", device_type="phone", is_online=True, latency_ms=15.0),
-                NetworkDevice(ip_address="8.8.8.8", mac_address="-", hostname="Google DNS (Internet Check)", vendor="Google Cloud", device_type="other", is_online=True, latency_ms=21.0),
-            ]
-            db.add_all(demo_devices)
-            db.commit()
-            print("[SEED] Data perangkat jaringan default berhasil disiapkan.")
-
-        # 6. Seed Default YouTube Settings
+        # 4. Seed Default YouTube Settings
         from app.services.youtube_service import YouTubeService
         yt_service = YouTubeService(db)
         yt_service.ensure_default_settings()
@@ -193,7 +148,7 @@ def seed_database(db: Session = None):
             {"username": "tamu", "display_name": "Tamu / Pengunjung", "role": "viewer", "avatar_color": "#6b7280", "kode": "GUEST", "email": "tamu@teras.studio", "password": "admin", "position": "Guest Monitor", "avatar_text": "GST"}
         ]
         for tu in teras_users:
-            eu = db.query(User).filter(User.username == tu["username"]).first()
+            eu = db.query(User).filter(func.lower(User.username) == tu["username"].lower()).first()
             if not eu:
                 u_obj = User(
                     username=tu["username"],
@@ -226,7 +181,7 @@ def seed_database(db: Session = None):
                 SmartDevice(id="dev_ac_living", name="AC Ruang Keluarga", room="Ruang Keluarga", type="ac", state=True, brightness=100, color="#cce5ff", temperature=26.0, icon="Wind"),
                 SmartDevice(id="dev_fan_bedroom", name="Kipas Kamar", room="Kamar Tidur", type="fan", state=True, brightness=60, color="#f0f0f0", temperature=0.0, icon="Wind"),
                 SmartDevice(id="dev_tv_living", name="Smart TV", room="Ruang Keluarga", type="tv", state=False, brightness=100, color="#1a1a2e", temperature=0.0, icon="Tv"),
-                SmartDevice(id="dev_camera_front", name="CCTV Depan", room="Teras & Pagar", type="camera", state=True, brightness=100, color="#f3f4f6", temperature=0.0, icon="Camera"),
+                SmartDevice(id="dev_speaker_living", name="Speaker Studio", room="Ruang Studio", type="speaker", state=True, brightness=100, color="#f3f4f6", temperature=0.0, icon="Volume"),
                 SmartDevice(id="dev_gate", name="Pintu Pagar", room="Teras & Pagar", type="gate", state=False, brightness=100, color="#f3f4f6", temperature=0.0, icon="DoorOpen"),
             ]
             db.add_all(devices_data)
@@ -278,13 +233,13 @@ def seed_database(db: Session = None):
                     name="Mode Pergi",
                     icon="LogOut",
                     color="#ef4444",
-                    description="Matikan semua perangkat, aktifkan CCTV",
+                    description="Matikan semua perangkat saat bepergian",
                     device_actions=[
                         {"deviceId": "dev_light_front", "state": False},
                         {"deviceId": "dev_light_living", "state": False},
                         {"deviceId": "dev_ac_living", "state": False},
                         {"deviceId": "dev_tv_living", "state": False},
-                        {"deviceId": "dev_camera_front", "state": True}
+                        {"deviceId": "dev_speaker_living", "state": False}
                     ]
                 ),
                 Scene(

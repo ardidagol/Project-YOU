@@ -1,6 +1,6 @@
 -- =========================================================================
 -- DATABASE INITIALIZATION SCRIPT (POSTGRESQL)
--- Project YOU: RBAC, Video, YouTube, CCTV, Network
+-- Project YOU: RBAC, Video, YouTube, Smart Home
 -- =========================================================================
 
 -- 1. Create Tables
@@ -96,39 +96,4 @@ CREATE TABLE IF NOT EXISTS youtube_uploads (
 CREATE TABLE IF NOT EXISTS youtube_settings (
     key VARCHAR(100) PRIMARY KEY,
     value TEXT
-);
-
-CREATE TABLE IF NOT EXISTS cctv_cameras (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    location VARCHAR(100) NOT NULL,
-    stream_url VARCHAR(255),
-    resolution VARCHAR(50) DEFAULT '1080p FHD',
-    fps INTEGER DEFAULT 30,
-    status VARCHAR(20) DEFAULT 'online',
-    is_recording BOOLEAN DEFAULT TRUE,
-    motion_detection BOOLEAN DEFAULT TRUE,
-    last_motion_at TIMESTAMP WITHOUT TIME ZONE,
-    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS cctv_events (
-    id SERIAL PRIMARY KEY,
-    camera_id INTEGER REFERENCES cctv_cameras(id) ON DELETE CASCADE,
-    event_type VARCHAR(50) DEFAULT 'motion_detected',
-    description VARCHAR(255),
-    snapshot_path VARCHAR(500),
-    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS network_devices (
-    id SERIAL PRIMARY KEY,
-    ip_address VARCHAR(50) UNIQUE NOT NULL,
-    mac_address VARCHAR(50),
-    hostname VARCHAR(100),
-    vendor VARCHAR(100),
-    device_type VARCHAR(50) DEFAULT 'other',
-    is_online BOOLEAN DEFAULT TRUE,
-    latency_ms DOUBLE PRECISION DEFAULT 2.5,
-    last_seen TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

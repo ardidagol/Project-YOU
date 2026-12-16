@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     DB_PASSWORD: str = os.getenv("POSTGRES_PASSWORD", "postgres123")
     DB_HOST: str = os.getenv("POSTGRES_HOST", "postgres")
     DB_PORT: str = os.getenv("POSTGRES_PORT", "5432")
-    DB_NAME: str = os.getenv("POSTGRES_DB", "homestudio_db")
+    DB_NAME: str = os.getenv("POSTGRES_DB", "projectyou_db")
 
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL", 
@@ -32,11 +32,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 # 24 Jam
 
-    # Folder Upload Video & Snapshot CCTV
+    # Folder Upload Video & Klip
     UPLOAD_DIR: Path = BASE_DIR / "uploads"
     VIDEO_DIR: Path = BASE_DIR / "uploads" / "videos"
     CLIP_DIR: Path = BASE_DIR / "uploads" / "clips"
-    SNAPSHOT_DIR: Path = BASE_DIR / "uploads" / "snapshots"
 
     class Config:
         env_file = ".env"
@@ -48,4 +47,3 @@ settings = Settings()
 settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 settings.VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 settings.CLIP_DIR.mkdir(parents=True, exist_ok=True)
-settings.SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)

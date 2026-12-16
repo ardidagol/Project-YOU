@@ -42,7 +42,7 @@
             <i class="ti ti-shield-check text-info"></i>
             <div>
               <div class="stat-val">Aman</div>
-              <div class="stat-lbl">Sistem CCTV</div>
+              <div class="stat-lbl">Studio Hub</div>
             </div>
           </div>
         </div>

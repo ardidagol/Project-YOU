@@ -241,37 +241,9 @@
         </div>
       </div>
 
-      <!-- RIGHT COLUMN: STATUS CCTV & AKTIVITAS TERBARU -->
+      <!-- RIGHT COLUMN: AKTIVITAS TERBARU -->
       <div class="right-col space-y-6">
-        <!-- STATUS CCTV STUDIO -->
-        <div class="dashboard-box">
-          <div class="box-header">
-            <h3 class="box-title">
-              <i class="ti ti-camera text-info"></i>
-              Pemantau CCTV Teras Depan
-            </h3>
-            <NuxtLink to="/cctv" class="box-link">Live Stream &rarr;</NuxtLink>
-          </div>
 
-          <div class="cctv-preview-card">
-            <div class="cctv-screen">
-              <div class="cctv-overlay">
-                <span class="cctv-tag">CAM 01 &bull; REC</span>
-                <span class="cctv-fps">30 FPS FHD</span>
-              </div>
-              <div class="cctv-placeholder">
-                <i class="ti ti-video text-white text-3xl"></i>
-                <span class="text-xs text-white/80 mt-1">Live Kamera Pintu Teras Utama</span>
-              </div>
-            </div>
-            <div class="cctv-info-bar">
-              <span class="text-xs font-bold text-success flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-success"></span> Online & Aman
-              </span>
-              <span class="text-xs text-muted">Deteksi Gerakan Aktif</span>
-            </div>
-          </div>
-        </div>
 
         <!-- AKTIVITAS TERBARU -->
         <div class="dashboard-box">

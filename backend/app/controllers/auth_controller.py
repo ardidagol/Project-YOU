@@ -69,6 +69,35 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
+
+@router.post("/change-password", summary="Ubah Password Akun Sendiri")
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Endpoint Ubah Password Pengguna yang Sedang Login:
+    Memverifikasi password lama dan mengupdate ke password baru.
+    """
+    from app.core.security import verify_password, hash_password
+    if not verify_password(payload.old_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password lama salah!"
+        )
+    if len(payload.new_password) < 4:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password baru minimal 4 karakter!"
+        )
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "Password akun Anda berhasil diperbarui!"}
+
 @router.get("/me", summary="Ambil Profil Pengguna Saat Ini")
 def get_me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """

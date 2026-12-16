@@ -24,9 +24,9 @@ if "%choice%"=="1" (
     docker compose up --build
     if %errorlevel% neq 0 (
         echo.
-        echo [ERROR] Gagal terhubung ke Docker Engine.
-        echo Tips: Buka aplikasi "Docker Desktop" dari Start Menu Windows terlebih dahulu,
-        echo atau gunakan opsi [2] untuk menjalankan secara lokal tanpa Docker.
+        echo [ERROR] Docker Compose gagal dijalankan.
+        echo Tips: Pastikan Docker Desktop aktif, atau jalankan opsi [5] untuk membersihkan container lama.
+        echo Atau gunakan opsi [2] untuk menjalankan secara lokal tanpa Docker.
         echo.
     )
     pause

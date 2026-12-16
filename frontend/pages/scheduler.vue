@@ -125,7 +125,7 @@
               <select v-model="newType" class="form-select">
                 <option value="home">Otomasi Rumah</option>
                 <option value="youtube">Publikasi YouTube</option>
-                <option value="security">Keamanan & CCTV</option>
+                <option value="security">Studio & Rutinitas</option>
               </select>
             </div>
             <div class="form-group flex-1">

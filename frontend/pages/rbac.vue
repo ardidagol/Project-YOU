@@ -18,7 +18,7 @@
       <i :class="alertSuccess ? 'ti ti-check' : 'ti ti-alert-triangle'"></i> {{ alertMessage }}
     </div>
 
-    <!-- Tab Navigasi (Defensive Guards Style Standard) -->
+    <!-- Tab Navigasi -->
     <div class="nav-tabs" style="margin-bottom: 24px;">
       <button 
         class="nav-link" 
@@ -40,112 +40,90 @@
          TAB 1: DAFTAR PENGGUNA (USERS)
          ========================================================================= -->
     <div v-if="activeTab === 'users'">
-      <!-- Form Tambah User Baru -->
+      <!-- Card Tabel Pengguna -->
       <div class="card" style="margin-bottom: 24px;">
-        <div class="card-header">
-          <span>+ Tambah Pengguna Baru</span>
+        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px;">
+          <div>
+            <span style="font-weight: 700; font-size: 16px;">Pengguna Terdaftar ({{ usersList.length }})</span>
+            <div style="font-size: 12px; color: var(--text-gray); margin-top: 2px;">
+              Klik tombol <strong>Edit</strong> pada baris pengguna untuk mengubah nama, email, role, status, atau password.
+            </div>
+          </div>
+          <button class="btn btn-primary" @click="openCreateModal" style="display: flex; align-items: center; gap: 6px;">
+            <i class="ti ti-user-plus"></i> Tambah Pengguna Baru
+          </button>
         </div>
-        <div class="card-body">
-          <form @submit.prevent="createUser" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end;">
-            <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Username</label>
-              <input type="text" v-model="newUser.username" class="form-control" placeholder="e.g. editor1" required />
-            </div>
 
-            <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Email</label>
-              <input type="email" v-model="newUser.email" class="form-control" placeholder="user@domain.com" required />
-            </div>
+        <div class="custom-dt-container" style="border: none; padding: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>USERNAME</th>
+                <th>NAMA & EMAIL</th>
+                <th>ROLE</th>
+                <th>HAK AKSES AKTIF</th>
+                <th>STATUS</th>
+                <th style="width: 140px;">AKSI</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="u in usersList" :key="u.id">
+                <td><strong>#{{ u.id }}</strong></td>
+                <td>
+                  <span style="font-weight: 700; color: var(--text-dark);">{{ u.username }}</span>
+                </td>
+                <td>
+                  <div style="font-weight: 600;">{{ u.full_name || u.display_name || '-' }}</div>
+                  <small style="color: var(--text-gray);">{{ u.email }}</small>
+                </td>
+                <td>
+                  <span 
+                    v-for="r in u.roles" 
+                    :key="r.id" 
+                    class="badge" 
+                    :class="r.name === 'ADMIN' ? 'bg-label-primary' : r.name === 'OPERATOR' ? 'bg-label-info' : 'bg-label-secondary'"
+                    style="margin-right: 4px;"
+                  >
+                    {{ r.name }}
+                  </span>
+                </td>
+                <td>
+                  <span class="badge bg-label-success">{{ u.permissions ? u.permissions.length : 0 }} Hak Akses</span>
+                </td>
+                <td>
+                  <span :class="u.is_active ? 'badge bg-label-success' : 'badge bg-label-danger'">
+                    {{ u.is_active ? 'Aktif' : 'Nonaktif' }}
+                  </span>
+                </td>
+                <td>
+                  <div style="display: flex; gap: 8px; align-items: center;">
+                    <!-- Tombol Edit Pop-up -->
+                    <button 
+                      class="btn btn-primary" 
+                      style="padding: 5px 12px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;"
+                      @click="openEditModal(u)"
+                      title="Edit Semua Data Pengguna"
+                    >
+                      <i class="ti ti-edit"></i> Edit
+                    </button>
 
-            <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Nama Lengkap</label>
-              <input type="text" v-model="newUser.full_name" class="form-control" placeholder="Nama Lengkap" />
-            </div>
-
-            <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Password</label>
-              <input type="password" v-model="newUser.password" class="form-control" placeholder="Minimal 6 karakter" required />
-            </div>
-
-            <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Role Akses</label>
-              <select v-model="newUser.role_id" class="form-select" required>
-                <option v-for="r in rolesList" :key="r.id" :value="r.id">{{ r.name }}</option>
-              </select>
-            </div>
-
-            <button type="submit" class="btn btn-primary" :disabled="isSavingUser">
-              <i class="ti ti-plus"></i> Simpan Pengguna
-            </button>
-          </form>
+                    <!-- Tombol Hapus (Kecuali Admin) -->
+                    <button 
+                      v-if="u.username !== 'admin'"
+                      class="btn btn-danger" 
+                      style="padding: 5px 10px; font-size: 12px;"
+                      @click="deleteUser(u.id)"
+                      title="Hapus Pengguna"
+                    >
+                      <i class="ti ti-trash"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-
-      <!-- Tabel Data Pengguna -->
-      <div class="custom-dt-container">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Username</th>
-              <th>Nama & Email</th>
-              <th>Role</th>
-              <th>Hak Akses Aktif</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="u in usersList" :key="u.id">
-              <td>#{{ u.id }}</td>
-              <td><strong>{{ u.username }}</strong></td>
-              <td>
-                <div>{{ u.full_name || '-' }}</div>
-                <small style="color: var(--text-gray);">{{ u.email }}</small>
-              </td>
-              <td>
-                <span 
-                  v-for="r in u.roles" 
-                  :key="r.id" 
-                  class="badge" 
-                  :class="r.name === 'ADMIN' ? 'bg-label-primary' : r.name === 'OPERATOR' ? 'bg-label-info' : 'bg-label-secondary'"
-                  style="margin-right: 4px;"
-                >
-                  {{ r.name }}
-                </span>
-              </td>
-              <td>
-                <span class="badge bg-label-success">{{ u.permissions.length }} Hak Akses</span>
-              </td>
-              <td>
-                <span :class="u.is_active ? 'badge bg-label-success' : 'badge bg-label-danger'">
-                  {{ u.is_active ? 'Aktif' : 'Nonaktif' }}
-                </span>
-              </td>
-              <td>
-                <div style="display: flex; gap: 6px;">
-                  <button 
-                    class="btn btn-secondary" 
-                    style="padding: 4px 8px; font-size: 11px;"
-                    @click="toggleUserStatus(u.id)"
-                    title="Ubah Status Aktif/Nonaktif"
-                  >
-                    <i class="ti ti-power"></i>
-                  </button>
-                  <button 
-                    v-if="u.username !== 'admin'"
-                    class="btn btn-danger" 
-                    style="padding: 4px 8px; font-size: 11px;"
-                    @click="deleteUser(u.id)"
-                    title="Hapus Pengguna"
-                  >
-                    <i class="ti ti-trash"></i>
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </div>
 
@@ -199,6 +177,171 @@
         </div>
       </div>
     </div>
+
+    <!-- =========================================================================
+         POPUP MODAL: EDIT DATA PENGGUNA (EDIT SEMUA DATA)
+         ========================================================================= -->
+    <div v-if="editModal.show" class="modal-backdrop" @click.self="editModal.show = false">
+      <div class="modal-box" style="max-width: 580px; width: 95%;">
+        <div class="modal-header">
+          <h3 class="modal-title">
+            <i class="ti ti-user-edit text-primary"></i> Edit Data Pengguna
+          </h3>
+          <button class="btn-close" @click="editModal.show = false">&times;</button>
+        </div>
+
+        <form @submit.prevent="submitEditUser" class="modal-form">
+          <!-- User ID & Current Badge -->
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: rgba(59, 157, 130, 0.08); border-radius: 8px; border: 1px solid rgba(59, 157, 130, 0.2); margin-bottom: 8px;">
+            <div style="font-size: 13px;">
+              <span style="color: var(--text-gray);">ID Pengguna:</span>
+              <strong> #{{ editModal.id }}</strong>
+            </div>
+            <span class="badge bg-label-primary">@{{ editModal.originalUsername }}</span>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <!-- Nama Lengkap -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Nama Lengkap</label>
+              <input 
+                type="text" 
+                v-model="editModal.full_name" 
+                class="form-control" 
+                placeholder="Contoh: Ardianto" 
+                required 
+              />
+            </div>
+
+            <!-- Username -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Username</label>
+              <input 
+                type="text" 
+                v-model="editModal.username" 
+                class="form-control" 
+                placeholder="Contoh: studio_master" 
+                required 
+              />
+            </div>
+
+            <!-- Email -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Email</label>
+              <input 
+                type="email" 
+                v-model="editModal.email" 
+                class="form-control" 
+                placeholder="user@teras.studio" 
+                required 
+              />
+            </div>
+
+            <!-- Role Akses -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Role Akses</label>
+              <select v-model="editModal.role_id" class="form-select" required>
+                <option v-for="r in rolesList" :key="r.id" :value="r.id">
+                  {{ r.name }} - {{ r.description }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 6px;">
+            <!-- Status Akun -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Status Akun</label>
+              <select v-model="editModal.is_active" class="form-select">
+                <option :value="true">🟢 Aktif (Dapat Login)</option>
+                <option :value="false">🔴 Nonaktif (Dibekukan)</option>
+              </select>
+            </div>
+
+            <!-- Password Baru -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">
+                Ganti Password <span style="font-size: 11px; font-weight: normal; color: var(--text-gray);">(Opsional)</span>
+              </label>
+              <input 
+                type="password" 
+                v-model="editModal.password" 
+                class="form-control" 
+                placeholder="Kosongkan jika tidak diubah" 
+              />
+            </div>
+          </div>
+          <small style="color: var(--text-gray); font-size: 11px; margin-top: 2px;">
+            💡 <em>Biarkan kolom password kosong jika Anda tidak ingin mengubah password akun ini.</em>
+          </small>
+
+          <div class="modal-footer" style="margin-top: 16px;">
+            <button type="button" class="btn btn-secondary" @click="editModal.show = false">
+              Batal
+            </button>
+            <button type="submit" class="btn btn-primary" :disabled="editModal.loading">
+              <i class="ti ti-device-floppy"></i>
+              {{ editModal.loading ? 'Menyimpan...' : 'Simpan Semua Perubahan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         POPUP MODAL: TAMBAH PENGGUNA BARU
+         ========================================================================= -->
+    <div v-if="createModal.show" class="modal-backdrop" @click.self="createModal.show = false">
+      <div class="modal-box" style="max-width: 540px; width: 95%;">
+        <div class="modal-header">
+          <h3 class="modal-title">
+            <i class="ti ti-user-plus text-primary"></i> Tambah Pengguna Baru
+          </h3>
+          <button class="btn-close" @click="createModal.show = false">&times;</button>
+        </div>
+
+        <form @submit.prevent="submitCreateUser" class="modal-form">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Username</label>
+              <input type="text" v-model="createModal.username" class="form-control" placeholder="e.g. editor1" required />
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Email</label>
+              <input type="email" v-model="createModal.email" class="form-control" placeholder="user@domain.com" required />
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Nama Lengkap</label>
+              <input type="text" v-model="createModal.full_name" class="form-control" placeholder="Nama Lengkap" />
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Role Akses</label>
+              <select v-model="createModal.role_id" class="form-select" required>
+                <option v-for="r in rolesList" :key="r.id" :value="r.id">{{ r.name }}</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0; margin-top: 6px;">
+            <label class="form-label font-semibold">Password Akun</label>
+            <input type="password" v-model="createModal.password" class="form-control" placeholder="Minimal 6 karakter" required />
+          </div>
+
+          <div class="modal-footer" style="margin-top: 16px;">
+            <button type="button" class="btn btn-secondary" @click="createModal.show = false">
+              Batal
+            </button>
+            <button type="submit" class="btn btn-primary" :disabled="createModal.loading">
+              <i class="ti ti-plus"></i>
+              {{ createModal.loading ? 'Menyimpan...' : 'Simpan Pengguna' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -213,20 +356,35 @@ const permissionsList = ref([])
 
 const alertMessage = ref('')
 const alertSuccess = ref(true)
-
-const isSavingUser = ref(false)
 const isSavingMatrix = ref(false)
 
-const newUser = reactive({
+// Struktur lokal matriks hak akses: { [roleId: number]: Set<number> }
+const matrixState = ref({})
+
+// State Popup Modal Edit Pengguna (Edit Semua Data)
+const editModal = reactive({
+  show: false,
+  id: null,
+  originalUsername: '',
+  username: '',
+  full_name: '',
+  email: '',
+  role_id: null,
+  is_active: true,
+  password: '',
+  loading: false
+})
+
+// State Popup Modal Tambah Pengguna
+const createModal = reactive({
+  show: false,
   username: '',
   email: '',
   full_name: '',
   password: '',
-  role_id: 2
+  role_id: null,
+  loading: false
 })
-
-// Struktur lokal matriks hak akses: { [roleId: number]: Set<number> }
-const matrixState = ref({})
 
 const showAlert = (msg, success = true) => {
   if (success) {
@@ -248,8 +406,8 @@ const loadData = async () => {
     rolesList.value = roles
     permissionsList.value = perms
 
-    if (roles.length > 0 && !newUser.role_id) {
-      newUser.role_id = roles[0].id
+    if (roles.length > 0 && !createModal.role_id) {
+      createModal.role_id = roles[0].id
     }
 
     // Inisialisasi matrix state
@@ -263,54 +421,94 @@ const loadData = async () => {
   }
 }
 
-const isPermChecked = (roleId, permId) => {
-  return matrixState.value[roleId]?.has(permId) || false
+// Buka Modal Edit Pengguna (Isi semua data saat ini ke form)
+const openEditModal = (u) => {
+  editModal.id = u.id
+  editModal.originalUsername = u.username
+  editModal.username = u.username
+  editModal.full_name = u.full_name || u.display_name || ''
+  editModal.email = u.email || ''
+  // Cari role_id pengguna saat ini
+  if (u.roles && u.roles.length > 0) {
+    editModal.role_id = u.roles[0].id
+  } else if (rolesList.value.length > 0) {
+    editModal.role_id = rolesList.value[0].id
+  }
+  editModal.is_active = u.is_active !== undefined ? u.is_active : true
+  editModal.password = ''
+  editModal.loading = false
+  editModal.show = true
 }
 
-const togglePerm = (roleId, permId) => {
-  if (!matrixState.value[roleId]) {
-    matrixState.value[roleId] = new Set()
+// Submit Edit Semua Data Pengguna
+const submitEditUser = async () => {
+  if (editModal.password && editModal.password.length < 4) {
+    showAlert('Password baru minimal 4 karakter!', false)
+    return
   }
-  if (matrixState.value[roleId].has(permId)) {
-    matrixState.value[roleId].delete(permId)
-  } else {
-    matrixState.value[roleId].add(permId)
+
+  editModal.loading = true
+  try {
+    const payload = {
+      username: editModal.username,
+      full_name: editModal.full_name,
+      email: editModal.email,
+      role_id: editModal.role_id,
+      is_active: editModal.is_active
+    }
+    if (editModal.password && editModal.password.trim()) {
+      payload.password = editModal.password.trim()
+    }
+
+    const res = await apiFetch(`/rbac/users/${editModal.id}`, {
+      method: 'PUT',
+      body: payload
+    })
+
+    showAlert(res?.message || 'Data pengguna berhasil diperbarui!')
+    editModal.show = false
+    await loadData()
+  } catch (err) {
+    showAlert(err?.data?.detail || 'Gagal memperbarui data pengguna', false)
+  } finally {
+    editModal.loading = false
   }
 }
 
-const createUser = async () => {
-  isSavingUser.value = true
+// Buka Modal Tambah Pengguna
+const openCreateModal = () => {
+  createModal.username = ''
+  createModal.email = ''
+  createModal.full_name = ''
+  createModal.password = ''
+  if (rolesList.value.length > 0) {
+    createModal.role_id = rolesList.value[0].id
+  }
+  createModal.loading = false
+  createModal.show = true
+}
+
+// Submit Tambah Pengguna Baru
+const submitCreateUser = async () => {
+  createModal.loading = true
   try {
     await apiFetch('/rbac/users', {
       method: 'POST',
       body: {
-        username: newUser.username,
-        email: newUser.email,
-        full_name: newUser.full_name,
-        password: newUser.password,
-        role_ids: [newUser.role_id]
+        username: createModal.username,
+        email: createModal.email,
+        full_name: createModal.full_name,
+        password: createModal.password,
+        role_ids: [createModal.role_id]
       }
     })
     showAlert('Pengguna baru berhasil ditambahkan!')
-    newUser.username = ''
-    newUser.email = ''
-    newUser.full_name = ''
-    newUser.password = ''
+    createModal.show = false
     await loadData()
   } catch (err) {
     showAlert(err?.data?.detail || 'Gagal membuat pengguna', false)
   } finally {
-    isSavingUser.value = false
-  }
-}
-
-const toggleUserStatus = async (userId) => {
-  try {
-    await apiFetch(`/rbac/users/${userId}/toggle-status`, { method: 'PUT' })
-    showAlert('Status pengguna berhasil diubah!')
-    await loadData()
-  } catch (err) {
-    showAlert(err?.data?.detail || 'Gagal mengubah status pengguna', false)
+    createModal.loading = false
   }
 }
 
@@ -328,6 +526,21 @@ const deleteUser = async (userId) => {
     await loadData()
   } catch (err) {
     showAlert(err?.data?.detail || 'Gagal menghapus pengguna', false)
+  }
+}
+
+const isPermChecked = (roleId, permId) => {
+  return matrixState.value[roleId]?.has(permId) || false
+}
+
+const togglePerm = (roleId, permId) => {
+  if (!matrixState.value[roleId]) {
+    matrixState.value[roleId] = new Set()
+  }
+  if (matrixState.value[roleId].has(permId)) {
+    matrixState.value[roleId].delete(permId)
+  } else {
+    matrixState.value[roleId].add(permId)
   }
 }
 

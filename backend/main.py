@@ -8,8 +8,7 @@ Dilengkapi:
 - Sistem RBAC (Role-Based Access Control) Lengkap
 - Modul Video Editor & AI Clipper Simulator
 - Modul YouTube Publisher & Scheduler
-- Modul Pemantau CCTV Rumah (Live Stream & Alarm Gerakan)
-- Modul Pemantau Jaringan Rumah (Ping Test & Device Scanner)
+- Modul Smart Home Studio & Scheduler Otomasi
 """
 
 import sys
@@ -29,8 +28,6 @@ from app.controllers import (
     rbac_router,
     video_router,
     youtube_router,
-    cctv_router,
-    network_router,
     home_router,
     clip_router,
     user_router
@@ -55,7 +52,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="Backend API untuk Video Clipper, YouTube Uploader, CCTV Monitor, Network Monitor, Smart Home & Otomasi dengan RBAC",
+    description="Backend API untuk Video Clipper, YouTube Uploader, Smart Home & Otomasi dengan RBAC",
     lifespan=lifespan
 )
 
@@ -68,7 +65,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Static Files untuk menyajikan berkas video yang diunggah dan foto snapshot CCTV
+# Static Files untuk menyajikan berkas video yang diunggah
 app.mount("/uploads", StaticFiles(directory=str(settings.UPLOAD_DIR)), name="uploads")
 
 # Pasang Router / Controller API
@@ -79,8 +76,6 @@ app.include_router(home_router, prefix="/api")
 app.include_router(clip_router, prefix="/api")
 app.include_router(video_router, prefix="/api")
 app.include_router(youtube_router, prefix="/api")
-app.include_router(cctv_router, prefix="/api")
-app.include_router(network_router, prefix="/api")
 
 @app.get("/api/health", summary="Health Check API Kompatibel")
 def api_health():

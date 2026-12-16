@@ -6,8 +6,8 @@ __pycache__
 env/
 venv/
 .env
-homestudio_dev.db
+projectyou_dev.db
+*.db
 uploads/videos/*
 uploads/clips/*
-uploads/snapshots/*
 .git

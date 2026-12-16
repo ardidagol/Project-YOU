@@ -1,6 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  ssr: false, // SPA Mode untuk dashboard interaktif real-time (CCTV MJPEG, Network live ping, Video Editor)
+  ssr: false, // SPA Mode untuk dashboard interaktif real-time (Video Editor, Smart Home, YouTube Studio)
   css: [
     '~/assets/css/style.css',
     '~/assets/css/sidebar.css',
@@ -16,11 +16,11 @@ export default defineNuxtConfig({
   ],
   app: {
     head: {
-      title: 'Project YOU - RBAC, Video, CCTV & Network',
+      title: 'Project YOU - Home & Media Hub',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: 'Project YOU: Video Editor, AI Clipper, YouTube Publisher, CCTV Monitor & Network Monitor with RBAC' }
+        { name: 'description', content: 'Project YOU: Video Editor, AI Clipper, YouTube Publisher, Smart Home & Otomasi with RBAC' }
       ],
       link: [
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }

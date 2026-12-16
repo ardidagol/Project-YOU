@@ -77,9 +77,9 @@ class Permission(Base):
     __tablename__ = 'permissions'
 
     id = Column(Integer, primary_key=True, index=True)
-    code = Column(String(80), unique=True, nullable=False) # e.g. "cctv:view", "video:edit"
+    code = Column(String(80), unique=True, nullable=False) # e.g. "video:view", "video:edit"
     name = Column(String(100), nullable=False)
-    module = Column(String(50), nullable=False) # e.g. "RBAC", "VIDEO", "YOUTUBE", "CCTV", "NETWORK"
+    module = Column(String(50), nullable=False) # e.g. "RBAC", "VIDEO", "YOUTUBE"
     description = Column(String(255), nullable=True)
 
     roles = relationship('Role', secondary=role_permissions, back_populates='permissions')
@@ -166,76 +166,6 @@ class YouTubeSetting(Base):
 
     key = Column(String(100), primary_key=True)
     value = Column(Text, nullable=True)
-
-# =========================================================================
-# CCTV CAMERA & SECURITY ENTITIES
-# =========================================================================
-
-class CCTVCamera(Base):
-    """Model Perangkat CCTV Rumah."""
-    __tablename__ = 'cctv_cameras'
-
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), nullable=False)
-    location = Column(String(100), nullable=False) # e.g. "Pintu Depan", "Ruang Tamu"
-    stream_url = Column(String(255), nullable=True) # RTSP / HTTP Stream URL
-    resolution = Column(String(50), default="1080p FHD")
-    fps = Column(Integer, default=30)
-    status = Column(String(20), default="online") # online, offline
-    # pyrefly: ignore[bad-assignment]
-    is_recording: bool = Column(Boolean, default=True)
-    # pyrefly: ignore[bad-assignment]
-    motion_detection: bool = Column(Boolean, default=True)
-    last_motion_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-    events = relationship('CCTVEvent', back_populates='camera', cascade="all, delete-orphan")
-
-class CCTVEvent(Base):
-    """Model Log Kejadian Gerakan / Alarm CCTV."""
-    __tablename__ = 'cctv_events'
-
-    id = Column(Integer, primary_key=True, index=True)
-    camera_id = Column(Integer, ForeignKey('cctv_cameras.id', ondelete="CASCADE"), nullable=False)
-    event_type = Column(String(50), default="motion_detected") # motion, sensor, offline
-    description = Column(String(255), nullable=True)
-    snapshot_path = Column(String(500), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-
-    camera = relationship('CCTVCamera', back_populates='events')
-
-
-class ExternalCCTV(Base):
-    """Model Konfigurasi CCTV Eksternal (web-based monitoring seperti pantau.himatech.my.id)."""
-    __tablename__ = 'external_cctvs'
-
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(150), nullable=False)
-    site_url = Column(String(500), nullable=False)
-    username = Column(String(100), nullable=True)
-    password = Column(String(255), nullable=True)
-    notes = Column(Text, nullable=True)
-    is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-# =========================================================================
-# HOME NETWORK MONITOR ENTITIES
-# =========================================================================
-
-class NetworkDevice(Base):
-    """Model Perangkat Jaringan Rumah (WiFi, LAN, Smart Home)."""
-    __tablename__ = 'network_devices'
-
-    id = Column(Integer, primary_key=True, index=True)
-    ip_address = Column(String(50), nullable=False, unique=True)
-    mac_address = Column(String(50), nullable=True)
-    hostname = Column(String(100), nullable=True)
-    vendor = Column(String(100), nullable=True) # TP-Link, Xiaomi, Apple, Raspberry Pi
-    device_type = Column(String(50), default="other") # router, phone, pc, cctv, iot
-    is_online = Column(Boolean, default=True)
-    latency_ms = Column(Float, default=2.5)
-    last_seen = Column(DateTime, default=datetime.utcnow)
 
 # =========================================================================
 # TERAS STUDIO: SMART HOME, SCENES & LOGS ENTITIES
