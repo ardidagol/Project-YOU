@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import require_permission, get_current_user
-from app.services.youtube_service import YouTubeService
+from app.services.youtube_service import YouTubeService, resolve_scheduler_path, VIDEO_EXTENSIONS
 from app.models.entities import User
 from app.config import settings
 
@@ -231,78 +231,14 @@ async def upload_video_file(
             except Exception:
                 pass
 
-def _resolve_case_insensitive_posix(path_obj: Path) -> Optional[Path]:
-    """Mencoba mencocokkan segmen path secara case-insensitive di Linux (misal /media/Youtube -> /media/youtube)."""
-    parts = path_obj.parts
-    if not parts or parts[0] != "/":
-        return None
-    current = Path("/")
-    for part in parts[1:]:
-        nxt = current / part
-        if nxt.exists():
-            current = nxt
-            continue
-        if not current.is_dir():
-            return None
-        match = next((p for p in current.iterdir() if p.name.lower() == part.lower()), None)
-        if not match:
-            return None
-        current = match
-    return current
-
-
 def _resolve_scheduler_path(raw_path: str, expect_dir: bool = True) -> Path:
-    """
-    Menyelesaikan path folder/file Linux & Windows termasuk path host Docker
-    yang di-mount via SCHEDULER_HOST_DIR -> SCHEDULER_CONTAINER_DIR (/media/youtube).
-    """
-    clean = raw_path.strip().strip('"').strip("'")
-    if not clean:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Path folder tidak boleh kosong.")
-
-    candidate = Path(clean).expanduser()
-    if candidate.exists() and (candidate.is_dir() if expect_dir else candidate.is_file()):
-        return candidate
-
-    # Fallback case-insensitive untuk path POSIX (Linux case-sensitive)
-    ci_candidate = _resolve_case_insensitive_posix(candidate)
-    if ci_candidate and (ci_candidate.is_dir() if expect_dir else ci_candidate.is_file()):
-        return ci_candidate
-
-    # Petakan path host Linux (SCHEDULER_HOST_DIR) ke path mount dalam container (/media/youtube)
-    host_dir = os.getenv("SCHEDULER_HOST_DIR", "").strip().replace("\\", "/").rstrip("/")
-    container_dir = os.getenv("SCHEDULER_CONTAINER_DIR", "/media/youtube").strip() or "/media/youtube"
-    clean_posix = clean.replace("\\", "/").rstrip("/")
-
-    if host_dir and (clean_posix.lower() == host_dir.lower() or clean_posix.lower().startswith(host_dir.lower() + "/")):
-        rel = clean_posix[len(host_dir):].lstrip("/")
-        mapped = Path(container_dir) / rel if rel else Path(container_dir)
-        if mapped.exists() and (mapped.is_dir() if expect_dir else mapped.is_file()):
-            return mapped
-        ci_mapped = _resolve_case_insensitive_posix(mapped)
-        if ci_mapped and (ci_mapped.is_dir() if expect_dir else ci_mapped.is_file()):
-            return ci_mapped
-
-    # Jika host Linux di-mount ke /host_fs (misal: - /:/host_fs:ro)
-    host_fs_root = Path(os.getenv("HOST_FS_MOUNT", "/host_fs"))
-    if clean_posix.startswith("/") and host_fs_root.exists() and host_fs_root.is_dir():
-        host_candidate = host_fs_root / clean_posix.lstrip("/")
-        if host_candidate.exists() and (host_candidate.is_dir() if expect_dir else host_candidate.is_file()):
-            return host_candidate
-        ci_host = _resolve_case_insensitive_posix(host_candidate)
-        if ci_host and (ci_host.is_dir() if expect_dir else ci_host.is_file()):
-            return ci_host
-
-    if expect_dir:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"Folder '{clean}' tidak ditemukan di dalam server/container. "
-                f"Gunakan path container '{container_dir}' atau '/app/uploads' "
-                "(atau sesuaikan volume mount di docker-compose.yml)."
-            ),
-        )
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"File tidak ditemukan: '{clean}'")
+    """Wrapper HTTPException untuk resolve_scheduler_path dari YouTubeService."""
+    try:
+        return resolve_scheduler_path(raw_path, expect_dir=expect_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
 @router.post("/upload-local", summary="Upload Video dari Path Server Lokal")
@@ -334,11 +270,11 @@ def scan_video_folder(
 ):
     """Memindai file video dalam direktori yang ditentukan (mendukung path Linux, Windows, dan mount Docker)."""
     target_dir = _resolve_scheduler_path(folder, expect_dir=True)
+    uploaded_names = YouTubeService(db).get_uploaded_filenames()
     found_files = []
-    video_extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".ts", ".flv"}
 
     for entry in sorted(target_dir.iterdir(), key=lambda p: p.name.lower()):
-        if entry.is_file() and entry.suffix.lower() in video_extensions:
+        if entry.is_file() and entry.suffix.lower() in VIDEO_EXTENSIONS:
             try:
                 size = entry.stat().st_size
             except Exception:
@@ -347,7 +283,7 @@ def scan_video_folder(
                 "fileName": entry.name,
                 "filePath": str(entry.resolve()),
                 "size": size,
-                "isUploaded": False
+                "isUploaded": entry.name in uploaded_names
             })
 
     return {
@@ -359,13 +295,35 @@ def scan_video_folder(
     }
 
 
+@router.get("/scheduler/status", summary="Status Live Auto-Upload Scheduler")
+def get_scheduler_status(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:view"))
+):
+    """Melihat apakah scheduler aktif, kuota hari ini, jadwal berikutnya, dan log eksekusi terakhir."""
+    return YouTubeService(db).get_scheduler_status()
+
+
+@router.post("/scheduler/run-now", summary="Jalankan Scheduler Upload Sekarang")
+def run_scheduler_now(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    """Memicu eksekusi 1 siklus upload scheduler secara manual saat ini juga."""
+    result = YouTubeService(db).run_scheduler_cycle(force=True)
+    if result.get("error"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result["error"])
+    if result.get("skipped") and result.get("reason") in ("no_folder", "invalid_folder", "no_oauth"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.get("message", "Scheduler gagal dijalankan"))
+    return {"success": True, **result}
+
+
 @router.get("/browse", summary="Jelajahi Direktori Folder di Server / Linux")
 def browse_server_folders(
     path: Optional[str] = Query(None, description="Path direktori yang ingin dibuka"),
     _: User = Depends(require_permission("youtube:view"))
 ):
     """Menampilkan daftar folder di server/container Linux agar user bisa memilih folder secara visual."""
-    video_extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".ts", ".flv"}
     container_dir = os.getenv("SCHEDULER_CONTAINER_DIR", "/media/youtube").strip() or "/media/youtube"
     host_fs_mount = os.getenv("HOST_FS_MOUNT", "/host_fs")
 
@@ -410,7 +368,7 @@ def browse_server_folders(
                         "name": entry.name,
                         "path": str(entry.resolve())
                     })
-                elif entry.is_file() and entry.suffix.lower() in video_extensions:
+                elif entry.is_file() and entry.suffix.lower() in VIDEO_EXTENSIONS:
                     video_count += 1
             except PermissionError:
                 continue

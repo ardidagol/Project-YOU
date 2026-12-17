@@ -380,9 +380,53 @@
           <div class="card-header-action">
             <span class="action-label-text">Auto-Scheduler Background:</span>
             <label class="yt-switch">
-              <input type="checkbox" v-model="autoSchedulerActive" />
+              <input type="checkbox" v-model="autoSchedulerActive" @change="toggleAutoScheduler" />
               <span class="yt-slider"></span>
             </label>
+          </div>
+        </div>
+
+        <!-- LIVE SCHEDULER STATUS PANEL -->
+        <div
+          style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-color); background: rgba(59, 157, 130, 0.06); margin-bottom: 16px;"
+        >
+          <div style="flex: 1; min-width: 240px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span
+                class="status-tag"
+                :class="schedulerStatus.enabled ? (schedulerStatus.status === 'error' ? 'tag-danger' : 'tag-success') : 'tag-secondary'"
+              >
+                {{ schedulerStatus.is_busy || schedulerStatus.status === 'uploading' ? '⏳ SEDANG UPLOAD' : (schedulerStatus.enabled ? '🟢 SCHEDULER AKTIF' : '⚪ SCHEDULER NONAKTIF') }}
+              </span>
+              <span style="font-size: 12px; font-weight: 600;">
+                Kuota Hari Ini: {{ schedulerStatus.uploaded_today }} / {{ schedulerStatus.daily_limit === 'unlimited' ? '∞' : schedulerStatus.daily_limit }}
+              </span>
+              <span style="font-size: 12px; color: var(--text-gray);">
+                &bull; {{ schedulerStatus.next_schedule_info }}
+              </span>
+            </div>
+            <div style="font-size: 12px; color: var(--text-gray); margin-top: 5px;">
+              <span v-if="schedulerStatus.message"><b>Status:</b> {{ schedulerStatus.message }}</span>
+              <span v-if="schedulerStatus.last_run_at"> &bull; Cek terakhir: <b>{{ formatTime(schedulerStatus.last_run_at) }}</b></span>
+              <span v-if="schedulerStatus.last_upload_at"> &bull; Upload terakhir: <b>{{ formatTime(schedulerStatus.last_upload_at) }}</b></span>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" class="btn-hero-guide" style="padding: 6px 10px; font-size: 12px;" @click="fetchSchedulerStatus">
+              <i class="ti ti-refresh"></i> Refresh Status
+            </button>
+            <button
+              type="button"
+              class="btn-scan-action"
+              style="padding: 6px 12px; font-size: 12px;"
+              :disabled="isRunningSchedulerNow"
+              @click="runSchedulerNow"
+            >
+              <i class="ti ti-loader-2 spin-anim" v-if="isRunningSchedulerNow"></i>
+              <i class="ti ti-player-play" v-else></i>
+              <span>{{ isRunningSchedulerNow ? 'Menjalankan...' : 'Jalankan Sekarang' }}</span>
+            </button>
           </div>
         </div>
 
@@ -584,7 +628,7 @@
                     <span class="job-mode-name">On Specific Days</span>
                     <span class="badge-subtle-red">Jadwal Rutin</span>
                   </div>
-                  <p class="job-mode-desc">Jadwal teratur pada hari kerja &amp; jam tertentu (1x atau 2x sehari).</p>
+                  <p class="job-mode-desc">Jadwal teratur pada hari &amp; jam upload pilihan Anda.</p>
                 </div>
               </label>
 
@@ -650,35 +694,70 @@
                 </div>
               </div>
 
-              <!-- Frekuensi Upload Harian: -->
+              <!-- Pilihan Jam Upload Bebas -->
               <div class="frequency-section">
-                <div class="section-label-bold" style="margin-bottom: 2px;">
-                  Frekuensi Upload Harian:
+                <div class="days-header-row" style="margin-bottom: 8px;">
+                  <span class="section-label-bold">Mau Upload di Jam Berapa Saja:</span>
+                  <select v-model="timezoneOffset" class="form-select" style="width: auto; padding: 4px 10px; font-size: 12px;">
+                    <option value="7">WIB (UTC+7)</option>
+                    <option value="8">WITA (UTC+8)</option>
+                    <option value="9">WIT (UTC+9)</option>
+                    <option value="0">UTC (UTC+0)</option>
+                  </select>
                 </div>
-                <div class="freq-cards-grid">
-                  <div 
-                    class="freq-card"
-                    :class="{ 'is-selected': dailyFrequency === '1x' }"
-                    @click="dailyFrequency = '1x'"
-                  >
-                    <input type="radio" name="daily_freq" value="1x" :checked="dailyFrequency === '1x'" class="freq-radio" />
-                    <div class="freq-card-info">
-                      <span class="freq-card-title">1x Sehari (Satu Sesi)</span>
-                      <span class="freq-card-sub">Upload 1 kali per hari.</span>
-                    </div>
-                  </div>
 
-                  <div 
-                    class="freq-card"
-                    :class="{ 'is-selected': dailyFrequency === '2x' }"
-                    @click="dailyFrequency = '2x'"
-                  >
-                    <input type="radio" name="daily_freq" value="2x" :checked="dailyFrequency === '2x'" class="freq-radio" />
-                    <div class="freq-card-info">
-                      <span class="freq-card-title">2x Sehari (Dua Sesi)</span>
-                      <span class="freq-card-sub">Sesi siang &amp; sesi sore.</span>
-                    </div>
+                <!-- Input Tambah Jam Upload -->
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px;">
+                  <input
+                    type="time"
+                    v-model="newUploadTime"
+                    class="meta-text-input"
+                    style="width: 140px; padding: 6px 10px;"
+                  />
+                  <button type="button" class="btn-scan-action" style="padding: 6px 12px; font-size: 12px;" @click="addUploadTime()">
+                    <i class="ti ti-plus"></i> Tambah Jam
+                  </button>
+                </div>
+
+                <!-- Preset Cepat Jam -->
+                <div class="quick-intervals-row" style="margin-bottom: 10px;">
+                  <span class="quick-pills-label">Tambah cepat:</span>
+                  <div class="quick-pills-wrap">
+                    <button
+                      v-for="preset in quickHourPresets"
+                      :key="preset"
+                      type="button"
+                      class="quick-minute-pill"
+                      :class="{ 'is-active': uploadTimes.includes(preset) }"
+                      @click="toggleUploadTime(preset)"
+                    >
+                      {{ preset }}
+                    </button>
                   </div>
+                </div>
+
+                <!-- Daftar Jam Terpilih -->
+                <div v-if="uploadTimes.length === 0" class="empty-state-text" style="padding: 8px 10px;">
+                  Belum ada jam upload dipilih. Tambahkan minimal 1 jam di atas.
+                </div>
+                <div v-else style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <span
+                    v-for="t in uploadTimes"
+                    :key="t"
+                    class="status-tag tag-success"
+                    style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 12px;"
+                  >
+                    <i class="ti ti-clock"></i>
+                    <b>{{ t }}</b>
+                    <button
+                      type="button"
+                      @click="removeUploadTime(t)"
+                      style="background: none; border: none; color: inherit; cursor: pointer; font-weight: 700; padding: 0; line-height: 1;"
+                      title="Hapus jam ini"
+                    >
+                      &times;
+                    </button>
+                  </span>
                 </div>
               </div>
             </div>
@@ -1416,6 +1495,23 @@ const jobMode = ref('asap')
 const dailyLimit = ref('unlimited')
 const autoSchedulerActive = ref(false)
 const isDriveOpen = ref(false)
+const isRunningSchedulerNow = ref(false)
+const timezoneOffset = ref('7')
+const newUploadTime = ref('19:00')
+const uploadTimes = ref(['09:00', '17:00'])
+const quickHourPresets = ['08:00', '12:00', '15:00', '17:00', '19:00', '21:00']
+
+const schedulerStatus = reactive({
+  enabled: false,
+  is_busy: false,
+  status: 'idle',
+  message: '',
+  uploaded_today: 0,
+  daily_limit: 'unlimited',
+  last_run_at: '',
+  last_upload_at: '',
+  next_schedule_info: 'Scheduler nonaktif'
+})
 
 // Pengaturan Dinamis Scheduler (Hari, Frekuensi, & Interval)
 const daysList = [
@@ -1428,7 +1524,6 @@ const daysList = [
   { key: 'Sat', letter: 'S', label: 'Sab' }
 ]
 const selectedDays = ref(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])
-const dailyFrequency = ref('1x')
 const intervalMinutes = ref(30)
 
 const toggleDay = (key) => {
@@ -1576,10 +1671,107 @@ const fetchVideos = async () => {
   }
 }
 
+const addUploadTime = () => {
+  const val = (newUploadTime.value || '').trim()
+  if (!val) return
+  if (!uploadTimes.value.includes(val)) {
+    uploadTimes.value = [...uploadTimes.value, val].sort()
+  }
+}
+
+const toggleUploadTime = (t) => {
+  if (uploadTimes.value.includes(t)) {
+    uploadTimes.value = uploadTimes.value.filter(x => x !== t)
+  } else {
+    uploadTimes.value = [...uploadTimes.value, t].sort()
+  }
+}
+
+const removeUploadTime = (t) => {
+  uploadTimes.value = uploadTimes.value.filter(x => x !== t)
+}
+
+const fetchSchedulerStatus = async () => {
+  try {
+    const res = await $fetch(`${apiBase}/youtube/scheduler/status`)
+    if (res) {
+      Object.assign(schedulerStatus, res)
+      autoSchedulerActive.value = Boolean(res.enabled)
+    }
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+const toggleAutoScheduler = async () => {
+  const enabledVal = autoSchedulerActive.value ? '1' : '0'
+  try {
+    await $fetch(`${apiBase}/youtube/settings`, {
+      method: 'POST',
+      body: { scheduler_enabled: enabledVal }
+    })
+    await fetchSchedulerStatus()
+    showSuccess(
+      autoSchedulerActive.value
+        ? 'Auto-Scheduler Background DIAKTIFKAN! Server akan otomatis memantau dan mengupload sesuai jadwal.'
+        : 'Auto-Scheduler Background DINONAKTIFKAN.',
+      'Status Scheduler'
+    )
+  } catch (err) {
+    autoSchedulerActive.value = !autoSchedulerActive.value
+    showError('Gagal mengubah status scheduler: ' + (err?.data?.detail || err.message), 'Gagal Simpan')
+  }
+}
+
+const runSchedulerNow = async () => {
+  isRunningSchedulerNow.value = true
+  try {
+    const res = await $fetch(`${apiBase}/youtube/scheduler/run-now`, { method: 'POST' })
+    await Promise.all([fetchSchedulerStatus(), fetchVideos()])
+    if (settings.value.scheduler_folder) {
+      await scanFolder()
+    }
+    if (res?.uploaded) {
+      showSuccess(`Scheduler berhasil mengupload "${res.file || res.title}" ke YouTube! 🚀`, 'Upload Scheduler Sukses')
+    } else {
+      showWarning(res?.message || 'Tidak ada video baru yang perlu diupload saat ini.', 'Info Scheduler')
+    }
+  } catch (err) {
+    await fetchSchedulerStatus()
+    showError('Gagal menjalankan scheduler: ' + (err?.data?.detail || err.message), 'Scheduler Gagal')
+  } finally {
+    isRunningSchedulerNow.value = false
+  }
+}
+
 const fetchSettings = async () => {
   try {
     const res = await $fetch(`${apiBase}/youtube/settings`)
-    if (res) Object.assign(settings.value, res)
+    if (res) {
+      Object.assign(settings.value, res)
+      if (!settings.value.scheduler_folder) {
+        settings.value.scheduler_folder = '/media/youtube'
+      }
+      autoSchedulerActive.value = res.scheduler_enabled === '1'
+      jobMode.value = res.scheduler_mode === 'time' ? 'specific_days' : (res.scheduler_mode || 'asap')
+      dailyLimit.value = res.scheduler_daily_limit || 'unlimited'
+      intervalMinutes.value = Number(res.scheduler_interval_minutes || 30)
+      timezoneOffset.value = res.scheduler_timezone_offset || '7'
+      if (res.scheduler_upload_times) {
+        uploadTimes.value = res.scheduler_upload_times
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+          .sort()
+      }
+      if (res.scheduler_active_days) {
+        const dayNumMap = { '1': 'Mon', '2': 'Tue', '3': 'Wed', '4': 'Thu', '5': 'Fri', '6': 'Sat', '7': 'Sun', '0': 'Sun' }
+        selectedDays.value = res.scheduler_active_days
+          .split(',')
+          .map(s => dayNumMap[s.trim()] || s.trim())
+          .filter(Boolean)
+      }
+    }
   } catch (err) {
     console.error(err)
   }
@@ -1643,20 +1835,43 @@ const saveTemplateSettings = async () => {
   }
 }
 
-const saveJobSchedule = () => {
-  let detailMsg = ''
-  if (jobMode.value === 'asap') {
-    detailMsg = 'Mode: As Soon as Possible (Seketika)'
-  } else if (jobMode.value === 'specific_days') {
-    const dayNames = selectedDays.value.map(k => {
-      const found = daysList.find(d => d.key === k)
-      return found ? found.label : k
-    }).join(', ')
-    detailMsg = `Mode: Hari Khusus (${dayNames || 'Belum ada hari'}), Frekuensi: ${dailyFrequency.value}`
-  } else {
-    detailMsg = `Mode: Berkala setiap ${intervalMinutes.value} menit`
+const saveJobSchedule = async () => {
+  if (jobMode.value === 'specific_days' && uploadTimes.value.length === 0) {
+    showWarning('Pilih minimal 1 jam upload pada mode On Specific Days.', 'Jam Upload Kosong')
+    return
   }
-  showSuccess(`Pengaturan jadwal upload berhasil disimpan! ${detailMsg}, Kuota: ${dailyLimit.value} per hari. 📅`, 'Jadwal Disimpan')
+
+  try {
+    await $fetch(`${apiBase}/youtube/settings`, {
+      method: 'POST',
+      body: {
+        scheduler_enabled: autoSchedulerActive.value ? '1' : '0',
+        scheduler_mode: jobMode.value,
+        scheduler_active_days: selectedDays.value.join(','),
+        scheduler_upload_times: uploadTimes.value.join(','),
+        scheduler_interval_minutes: String(intervalMinutes.value || 30),
+        scheduler_daily_limit: String(dailyLimit.value || 'unlimited'),
+        scheduler_timezone_offset: String(timezoneOffset.value || '7')
+      }
+    })
+    await fetchSchedulerStatus()
+
+    let detailMsg = ''
+    if (jobMode.value === 'asap') {
+      detailMsg = 'Mode: As Soon as Possible (Seketika)'
+    } else if (jobMode.value === 'specific_days') {
+      const dayNames = selectedDays.value.map(k => {
+        const found = daysList.find(d => d.key === k)
+        return found ? found.label : k
+      }).join(', ')
+      detailMsg = `Mode: Hari (${dayNames || '-'}) Jam (${uploadTimes.value.join(', ')})`
+    } else {
+      detailMsg = `Mode: Berkala setiap ${intervalMinutes.value} menit`
+    }
+    showSuccess(`Pengaturan jadwal tersimpan ke server! ${detailMsg}, Kuota: ${dailyLimit.value}/hari. 📅`, 'Jadwal Disimpan')
+  } catch (err) {
+    showError('Gagal menyimpan jadwal: ' + (err?.data?.detail || err.message), 'Gagal Simpan')
+  }
 }
 
 const copyText = (text, label) => {
@@ -1870,5 +2085,6 @@ const formatTime = (iso) => {
 onMounted(() => {
   fetchVideos()
   fetchSettings()
+  fetchSchedulerStatus()
 })
 </script>

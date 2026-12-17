@@ -56,11 +56,33 @@ async def _youtube_token_refresh_worker():
         await asyncio.to_thread(_run_youtube_token_refresh_once)
         await asyncio.sleep(300)
 
+def _run_youtube_scheduler_once():
+    """Menjalankan 1 siklus pengecekan & auto-upload scheduler YouTube."""
+    db = SessionLocal()
+    try:
+        service = YouTubeService(db)
+        res = service.run_scheduler_cycle(force=False)
+        if res.get("uploaded"):
+            print(f" 🚀 [YOUTUBE SCHEDULER] Berhasil upload otomatis: {res.get('file')}")
+        elif res.get("error"):
+            print(f" ⚠️ [YOUTUBE SCHEDULER] {res.get('error')}")
+    except Exception as exc:
+        print(f" ⚠️ [YOUTUBE SCHEDULER] Error siklus scheduler: {exc}")
+    finally:
+        db.close()
+
+async def _youtube_auto_upload_worker():
+    """Background worker berkala setiap 60 detik untuk memantau folder & menjadwalkan upload."""
+    await asyncio.sleep(15)
+    while True:
+        await asyncio.to_thread(_run_youtube_scheduler_once)
+        await asyncio.sleep(60)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     Eksekusi saat aplikasi mulai berjalan:
-    Otomatis membuat tabel, seeding akun default, dan menjalankan background auto-refresh token YouTube.
+    Otomatis membuat tabel, seeding akun default, dan menjalankan background worker YouTube.
     """
     print("=" * 60)
     print(" 🚀 MEMULAI SERVER PROJECT YOU (PYTHON FASTAPI)")
@@ -69,15 +91,19 @@ async def lifespan(app: FastAPI):
     print(" ✅ Database siap digunakan!")
     print(f" 📖 Dokumentasi Swagger API: http://localhost:8000/docs")
     refresh_task = asyncio.create_task(_youtube_token_refresh_worker())
+    scheduler_task = asyncio.create_task(_youtube_auto_upload_worker())
     print(" 🔄 Background worker Auto-Refresh Token YouTube aktif (tiap 5 menit).")
+    print(" 📅 Background worker Auto-Upload Scheduler YouTube aktif (cek tiap 1 menit).")
     try:
         yield
     finally:
         refresh_task.cancel()
-        try:
-            await refresh_task
-        except asyncio.CancelledError:
-            pass
+        scheduler_task.cancel()
+        for task in (refresh_task, scheduler_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         print("🛑 Mematikan server...")
 
 # Inisialisasi Aplikasi FastAPI

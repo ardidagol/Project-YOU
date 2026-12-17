@@ -9,17 +9,101 @@ Lapisan Logika Bisnis untuk YouTube Studio Suite:
 """
 
 import os
+import re
 import time
 import uuid
+import threading
 import urllib.parse
-from datetime import datetime, date
-from typing import List, Optional, Dict, Any
+from datetime import datetime, date, timedelta
+from typing import List, Optional, Dict, Any, Set
 from pathlib import Path
 import requests
 from sqlalchemy.orm import Session
 from app.dal.youtube_dal import YouTubeDAL
 from app.dal.video_dal import VideoDAL
 from app.models.entities import YouTubeUpload
+
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".ts", ".flv"}
+_SCHEDULER_RUN_LOCK = threading.Lock()
+
+_DAY_KEY_TO_WEEKDAY = {
+    "mon": 0, "1": 0,
+    "tue": 1, "2": 1,
+    "wed": 2, "3": 2,
+    "thu": 3, "4": 3,
+    "fri": 4, "5": 4,
+    "sat": 5, "6": 5,
+    "sun": 6, "0": 6, "7": 6,
+}
+
+
+def resolve_case_insensitive_posix(path_obj: Path) -> Optional[Path]:
+    """Mencoba mencocokkan segmen path secara case-insensitive di Linux (misal /media/Youtube -> /media/youtube)."""
+    parts = path_obj.parts
+    if not parts or parts[0] != "/":
+        return None
+    current = Path("/")
+    for part in parts[1:]:
+        nxt = current / part
+        if nxt.exists():
+            current = nxt
+            continue
+        if not current.is_dir():
+            return None
+        match = next((p for p in current.iterdir() if p.name.lower() == part.lower()), None)
+        if not match:
+            return None
+        current = match
+    return current
+
+
+def resolve_scheduler_path(raw_path: str, expect_dir: bool = True) -> Path:
+    """
+    Menyelesaikan path folder/file Linux & Windows termasuk path host Docker
+    yang di-mount via SCHEDULER_HOST_DIR -> SCHEDULER_CONTAINER_DIR (/media/youtube)
+    maupun HOST_FS_MOUNT (/host_fs).
+    """
+    clean = raw_path.strip().strip('"').strip("'")
+    if not clean:
+        raise ValueError("Path folder tidak boleh kosong.")
+
+    candidate = Path(clean).expanduser()
+    if candidate.exists() and (candidate.is_dir() if expect_dir else candidate.is_file()):
+        return candidate
+
+    ci_candidate = resolve_case_insensitive_posix(candidate)
+    if ci_candidate and (ci_candidate.is_dir() if expect_dir else ci_candidate.is_file()):
+        return ci_candidate
+
+    host_dir = os.getenv("SCHEDULER_HOST_DIR", "").strip().replace("\\", "/").rstrip("/")
+    container_dir = os.getenv("SCHEDULER_CONTAINER_DIR", "/media/youtube").strip() or "/media/youtube"
+    clean_posix = clean.replace("\\", "/").rstrip("/")
+
+    if host_dir and (clean_posix.lower() == host_dir.lower() or clean_posix.lower().startswith(host_dir.lower() + "/")):
+        rel = clean_posix[len(host_dir):].lstrip("/")
+        mapped = Path(container_dir) / rel if rel else Path(container_dir)
+        if mapped.exists() and (mapped.is_dir() if expect_dir else mapped.is_file()):
+            return mapped
+        ci_mapped = resolve_case_insensitive_posix(mapped)
+        if ci_mapped and (ci_mapped.is_dir() if expect_dir else ci_mapped.is_file()):
+            return ci_mapped
+
+    host_fs_root = Path(os.getenv("HOST_FS_MOUNT", "/host_fs"))
+    if clean_posix.startswith("/") and host_fs_root.exists() and host_fs_root.is_dir():
+        host_candidate = host_fs_root / clean_posix.lstrip("/")
+        if host_candidate.exists() and (host_candidate.is_dir() if expect_dir else host_candidate.is_file()):
+            return host_candidate
+        ci_host = resolve_case_insensitive_posix(host_candidate)
+        if ci_host and (ci_host.is_dir() if expect_dir else ci_host.is_file()):
+            return ci_host
+
+    if expect_dir:
+        raise FileNotFoundError(
+            f"Folder '{clean}' tidak ditemukan di dalam server/container. "
+            f"Gunakan path container '{container_dir}' atau '/app/uploads' "
+            "(atau sesuaikan volume mount di docker-compose.yml)."
+        )
+    raise FileNotFoundError(f"File tidak ditemukan: '{clean}'")
 
 DEFAULT_SETTINGS = {
     'default_title_format': '{filename}',
@@ -46,12 +130,20 @@ DEFAULT_SETTINGS = {
     'scheduler_enabled': '0',
     'scheduler_folder': '',
     'scheduler_interval_minutes': '30',
-    'scheduler_mode': 'time',
+    'scheduler_mode': 'asap',
     'scheduler_frequency': '1',
     'scheduler_time_1': '17:00',
     'scheduler_time_2': '12:00',
+    'scheduler_upload_times': '09:00,17:00',
     'scheduler_daily_limit': '2',
-    'scheduler_active_days': '1,2,3,4,5'
+    'scheduler_active_days': 'Mon,Tue,Wed,Thu,Fri',
+    'scheduler_timezone_offset': '7',
+    'scheduler_last_run_at': '',
+    'scheduler_last_upload_at': '',
+    'scheduler_last_status': 'idle',
+    'scheduler_last_message': '',
+    'scheduler_last_slot_date': '',
+    'scheduler_last_slot_times': ''
 }
 
 class YouTubeService:
@@ -411,6 +503,264 @@ class YouTubeService:
             "status": "completed",
             "created_at": record.created_at.isoformat() if record.created_at else None
         }
+
+    # =====================================================================
+    # AUTO-UPLOAD SCHEDULER ENGINE
+    # =====================================================================
+
+    def _get_local_now(self, settings: Dict[str, str]) -> datetime:
+        """Mengambil waktu lokal berdasarkan offset zona waktu (default UTC+7 / WIB)."""
+        try:
+            offset_hours = int(settings.get('scheduler_timezone_offset', '7') or '7')
+        except ValueError:
+            offset_hours = 7
+        return datetime.utcnow() + timedelta(hours=offset_hours)
+
+    def _parse_upload_times(self, settings: Dict[str, str]) -> List[str]:
+        """Mengurai daftar jam upload berformat HH:MM (unik dan terurut)."""
+        raw = settings.get('scheduler_upload_times', '').strip()
+        if not raw:
+            candidates = [settings.get('scheduler_time_1', ''), settings.get('scheduler_time_2', '')]
+            raw = ",".join(c for c in candidates if c)
+
+        valid_times: Set[str] = set()
+        for token in raw.split(','):
+            t = token.strip()
+            if re.match(r'^([01]?\d|2[0-3]):[0-5]\d$', t):
+                hh, mm = t.split(':')
+                valid_times.add(f"{int(hh):02d}:{int(mm):02d}")
+        return sorted(valid_times)
+
+    def _parse_active_weekdays(self, settings: Dict[str, str]) -> Set[int]:
+        """Mengurai hari aktif ke set indeks weekday Python (0=Senin .. 6=Minggu)."""
+        raw = settings.get('scheduler_active_days', 'Mon,Tue,Wed,Thu,Fri')
+        result: Set[int] = set()
+        for token in raw.split(','):
+            key = token.strip().lower()
+            if key in _DAY_KEY_TO_WEEKDAY:
+                result.add(_DAY_KEY_TO_WEEKDAY[key])
+        return result
+
+    def get_uploaded_filenames(self) -> Set[str]:
+        """Daftar nama file yang sudah sukses diupload ke YouTube agar tidak terupload ganda."""
+        rows = (
+            self.db.query(YouTubeUpload.file_name)
+            .filter(YouTubeUpload.status.in_(["completed", "published"]))
+            .all()
+        )
+        return {r[0] for r in rows if r[0]}
+
+    def count_uploads_today(self, settings: Dict[str, str]) -> int:
+        """Menghitung jumlah upload sukses hari ini berdasarkan zona waktu lokal."""
+        try:
+            offset_hours = int(settings.get('scheduler_timezone_offset', '7') or '7')
+        except ValueError:
+            offset_hours = 7
+        local_now = datetime.utcnow() + timedelta(hours=offset_hours)
+        local_midnight_utc = datetime(local_now.year, local_now.month, local_now.day) - timedelta(hours=offset_hours)
+        return (
+            self.db.query(YouTubeUpload)
+            .filter(
+                YouTubeUpload.status.in_(["completed", "published"]),
+                YouTubeUpload.created_at >= local_midnight_utc
+            )
+            .count()
+        )
+
+    def _compute_next_schedule_info(self, settings: Dict[str, str], local_now: datetime) -> str:
+        """Menghasilkan ringkasan jadwal eksekusi berikutnya untuk UI."""
+        if settings.get('scheduler_enabled', '0') != '1':
+            return "Scheduler nonaktif"
+        mode = settings.get('scheduler_mode', 'asap')
+        if mode == 'asap':
+            return "Seketika saat ada video baru (cek tiap 1 menit)"
+        if mode == 'periodically':
+            interval = settings.get('scheduler_interval_minutes', '30') or '30'
+            return f"Berkala setiap {interval} menit"
+
+        times = self._parse_upload_times(settings)
+        if not times:
+            return "Belum ada jam upload yang dipilih"
+        now_hhmm = local_now.strftime("%H:%M")
+        upcoming_today = [t for t in times if t >= now_hhmm]
+        if upcoming_today and local_now.weekday() in self._parse_active_weekdays(settings):
+            return f"Hari ini pukul {upcoming_today[0]} (UTC+{settings.get('scheduler_timezone_offset', '7')})"
+        return f"Jadwal berikutnya: {', '.join(times)} (UTC+{settings.get('scheduler_timezone_offset', '7')})"
+
+    def get_scheduler_status(self) -> Dict[str, Any]:
+        """Mengembalikan status live Auto-Upload Scheduler untuk ditampilkan di UI."""
+        settings = self.get_settings(mask_secret=True)
+        local_now = self._get_local_now(settings)
+        uploaded_today = self.count_uploads_today(settings)
+        mode = settings.get('scheduler_mode', 'asap')
+        if mode == 'time':
+            mode = 'specific_days'
+        return {
+            "enabled": settings.get('scheduler_enabled', '0') == '1',
+            "is_busy": _SCHEDULER_RUN_LOCK.locked(),
+            "status": settings.get('scheduler_last_status', 'idle') or 'idle',
+            "message": settings.get('scheduler_last_message', ''),
+            "folder": settings.get('scheduler_folder', ''),
+            "mode": mode,
+            "upload_times": self._parse_upload_times(settings),
+            "active_days": [d.strip() for d in settings.get('scheduler_active_days', '').split(',') if d.strip()],
+            "interval_minutes": int(settings.get('scheduler_interval_minutes', '30') or '30'),
+            "daily_limit": settings.get('scheduler_daily_limit', 'unlimited') or 'unlimited',
+            "timezone_offset": settings.get('scheduler_timezone_offset', '7') or '7',
+            "uploaded_today": uploaded_today,
+            "last_run_at": settings.get('scheduler_last_run_at', ''),
+            "last_upload_at": settings.get('scheduler_last_upload_at', ''),
+            "next_schedule_info": self._compute_next_schedule_info(settings, local_now),
+        }
+
+    def run_scheduler_cycle(self, force: bool = False) -> Dict[str, Any]:
+        """
+        Menjalankan 1 siklus pengecekan & auto-upload dari folder scheduler.
+        Jika force=False, mematuhi status aktif, hari aktif, jam upload pilihan, interval, dan batas harian.
+        """
+        if not _SCHEDULER_RUN_LOCK.acquire(blocking=False):
+            return {"skipped": True, "reason": "busy", "message": "Proses upload scheduler sedang berjalan."}
+
+        try:
+            settings = self.yt_dal.get_all_settings()
+            now_iso = datetime.utcnow().isoformat() + 'Z'
+            local_now = self._get_local_now(settings)
+
+            if not force and settings.get('scheduler_enabled', '0') != '1':
+                return {"skipped": True, "reason": "disabled"}
+
+            self.yt_dal.set_setting('scheduler_last_run_at', now_iso)
+
+            folder = settings.get('scheduler_folder', '').strip()
+            if not folder:
+                msg = "Path folder scheduler belum diatur."
+                self.yt_dal.set_settings({'scheduler_last_status': 'error', 'scheduler_last_message': msg})
+                return {"skipped": True, "reason": "no_folder", "message": msg}
+
+            try:
+                target_dir = resolve_scheduler_path(folder, expect_dir=True)
+            except Exception as exc:
+                msg = str(exc)
+                self.yt_dal.set_settings({'scheduler_last_status': 'error', 'scheduler_last_message': msg})
+                return {"skipped": True, "reason": "invalid_folder", "message": msg}
+
+            if not settings.get('client_id', '').strip() or not settings.get('client_secret', '').strip() or not settings.get('refresh_token', '').strip():
+                msg = "Kredensial Google OAuth (Client ID / Secret / Refresh Token) belum lengkap."
+                self.yt_dal.set_settings({'scheduler_last_status': 'error', 'scheduler_last_message': msg})
+                return {"skipped": True, "reason": "no_oauth", "message": msg}
+
+            # Periksa batas maksimal harian
+            daily_limit_raw = (settings.get('scheduler_daily_limit', 'unlimited') or 'unlimited').strip().lower()
+            uploaded_today = self.count_uploads_today(settings)
+            if daily_limit_raw != 'unlimited':
+                try:
+                    limit_num = int(daily_limit_raw)
+                except ValueError:
+                    limit_num = 0
+                if limit_num > 0 and uploaded_today >= limit_num:
+                    msg = f"Kuota harian tercapai ({uploaded_today}/{limit_num} video hari ini)."
+                    self.yt_dal.set_settings({'scheduler_last_status': 'waiting_quota', 'scheduler_last_message': msg})
+                    return {"skipped": True, "reason": "daily_limit", "message": msg}
+
+            # Cari video yang belum terupload
+            uploaded_names = self.get_uploaded_filenames()
+            pending_files = [
+                entry for entry in sorted(target_dir.iterdir(), key=lambda p: p.name.lower())
+                if entry.is_file() and entry.suffix.lower() in VIDEO_EXTENSIONS and entry.name not in uploaded_names
+            ]
+            if not pending_files:
+                msg = f"Semua video di '{target_dir}' sudah terupload ({len(uploaded_names)} riwayat)."
+                self.yt_dal.set_settings({'scheduler_last_status': 'idle', 'scheduler_last_message': msg})
+                return {"skipped": True, "reason": "no_pending_files", "message": msg}
+
+            mode = settings.get('scheduler_mode', 'asap')
+            if mode == 'time':
+                mode = 'specific_days'
+
+            matched_slot: Optional[str] = None
+            today_str = local_now.strftime("%Y-%m-%d")
+            ran_slots = set()
+            if settings.get('scheduler_last_slot_date') == today_str:
+                ran_slots = {s.strip() for s in settings.get('scheduler_last_slot_times', '').split(',') if s.strip()}
+
+            if not force:
+                if mode == 'specific_days':
+                    active_days = self._parse_active_weekdays(settings)
+                    if local_now.weekday() not in active_days:
+                        msg = "Menunggu hari aktif yang dipilih."
+                        self.yt_dal.set_settings({'scheduler_last_status': 'waiting_schedule', 'scheduler_last_message': msg})
+                        return {"skipped": True, "reason": "inactive_day", "message": msg}
+
+                    upload_times = self._parse_upload_times(settings)
+                    if not upload_times:
+                        msg = "Belum ada jam upload yang dipilih pada mode Hari & Jam Tertentu."
+                        self.yt_dal.set_settings({'scheduler_last_status': 'waiting_schedule', 'scheduler_last_message': msg})
+                        return {"skipped": True, "reason": "no_upload_times", "message": msg}
+
+                    now_mins = local_now.hour * 60 + local_now.minute
+                    for slot in upload_times:
+                        if slot in ran_slots:
+                            continue
+                        sh, sm = map(int, slot.split(':'))
+                        slot_mins = sh * 60 + sm
+                        # Toleransi 15 menit setelah jam jadwal agar tick 1 menit tidak terlewat
+                        if 0 <= (now_mins - slot_mins) <= 14:
+                            matched_slot = slot
+                            break
+
+                    if not matched_slot:
+                        msg = f"Menunggu jam upload berikutnya ({', '.join(upload_times)} UTC+{settings.get('scheduler_timezone_offset', '7')}). {len(pending_files)} video antre."
+                        self.yt_dal.set_settings({'scheduler_last_status': 'waiting_schedule', 'scheduler_last_message': msg})
+                        return {"skipped": True, "reason": "waiting_time_slot", "message": msg}
+
+                elif mode == 'periodically':
+                    try:
+                        interval_mins = max(1, int(settings.get('scheduler_interval_minutes', '30') or '30'))
+                    except ValueError:
+                        interval_mins = 30
+                    last_up_str = settings.get('scheduler_last_upload_at', '').strip()
+                    if last_up_str:
+                        try:
+                            last_up = datetime.fromisoformat(last_up_str.replace('Z', ''))
+                            elapsed_mins = (datetime.utcnow() - last_up).total_seconds() / 60.0
+                            if elapsed_mins < interval_mins:
+                                rem = max(1, int(round(interval_mins - elapsed_mins)))
+                                msg = f"Menunggu interval berkala ({rem} menit lagi). {len(pending_files)} video antre."
+                                self.yt_dal.set_settings({'scheduler_last_status': 'waiting_schedule', 'scheduler_last_message': msg})
+                                return {"skipped": True, "reason": "waiting_interval", "message": msg}
+                        except ValueError:
+                            pass
+
+            # Eksekusi upload video berikutnya
+            next_file = pending_files[0]
+            self.yt_dal.set_settings({
+                'scheduler_last_status': 'uploading',
+                'scheduler_last_message': f"Sedang mengupload '{next_file.name}' ke YouTube..."
+            })
+
+            try:
+                upload_res = self.upload_to_youtube(str(next_file))
+                done_iso = datetime.utcnow().isoformat() + 'Z'
+                updates: Dict[str, Any] = {
+                    'scheduler_last_upload_at': done_iso,
+                    'scheduler_last_status': 'success',
+                    'scheduler_last_message': f"Berhasil upload '{next_file.name}' -> {upload_res.get('video_url', '')}"
+                }
+                if matched_slot:
+                    ran_slots.add(matched_slot)
+                    updates['scheduler_last_slot_date'] = today_str
+                    updates['scheduler_last_slot_times'] = ','.join(sorted(ran_slots))
+                self.yt_dal.set_settings(updates)
+                return {"uploaded": True, "file": next_file.name, **upload_res}
+            except Exception as exc:
+                err_msg = f"Gagal upload '{next_file.name}': {exc}"
+                self.yt_dal.set_settings({
+                    'scheduler_last_status': 'error',
+                    'scheduler_last_message': err_msg
+                })
+                return {"uploaded": False, "error": err_msg}
+        finally:
+            _SCHEDULER_RUN_LOCK.release()
 
     # =====================================================================
     # RIWAYAT & MANAJEMEN VIDEO
