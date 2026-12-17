@@ -387,12 +387,12 @@
         </div>
 
         <div class="meta-field-group">
-          <label class="meta-field-label">Path Direktori Folder Rekaman di Komputer Anda</label>
+          <label class="meta-field-label">Path Direktori Folder Rekaman (Linux / Docker / Windows)</label>
           <div class="input-action-row">
             <input 
               type="text" 
               v-model="settings.scheduler_folder" 
-              placeholder="Contoh: D:\Videos\Teras Studio atau D:\Content\Shorts" 
+              placeholder="Contoh: /media/youtube atau /DATA/Media/Project Youtube" 
               class="meta-text-input" 
             />
             <button 
@@ -415,28 +415,109 @@
               <span>{{ isSavingScheduler ? 'Menyimpan...' : 'Simpan Path' }}</span>
             </button>
           </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; align-items: center;">
+            <button 
+              type="button" 
+              class="btn-hero-guide" 
+              style="padding: 6px 12px; font-size: 12px;"
+              @click="openFolderBrowser()"
+            >
+              <i class="ti ti-folder-search"></i>
+              <span>Pilih Folder Linux / Server</span>
+            </button>
+            <button 
+              type="button" 
+              class="btn-hero-guide" 
+              style="padding: 6px 12px; font-size: 12px;"
+              @click="localDirInputRef?.click()"
+            >
+              <i class="ti ti-device-laptop"></i>
+              <span>Pilih Folder Luar (PC Lokal)</span>
+            </button>
+            <input 
+              ref="localDirInputRef"
+              type="file"
+              webkitdirectory
+              directory
+              multiple
+              style="display: none;"
+              @change="handleLocalFolderPicked"
+            />
+          </div>
+          <span class="field-hint">
+            Di dalam Docker Linux, Anda dapat memilih folder lewat tombol <b>Pilih Folder Linux / Server</b> (misal <code>/media/youtube</code> atau <code>/host_fs/...</code>), atau pilih folder langsung dari komputer Anda lewat <b>Pilih Folder Luar (PC Lokal)</b>.
+          </span>
         </div>
 
-        <!-- Scanned Files List -->
+        <!-- Scanned Files List (Server / Linux) -->
         <div class="scanned-files-container" style="margin-top: 18px;">
           <div class="block-sub-heading">
-            Daftar File Video Ditemukan ({{ scannedFiles.length }})
+            Daftar File Video Server / Linux ({{ scannedFiles.length }})
           </div>
           <div v-if="scannedFiles.length === 0" class="empty-state-text">
-            Belum ada file video yang terdeteksi. Masukkan folder lokal di atas lalu klik "Scan Folder Sekarang".
+            Belum ada file video yang terdeteksi. Pilih folder Linux di atas lalu klik "Scan Folder Sekarang".
           </div>
           <div v-else class="scanned-items-list">
-            <div v-for="f in scannedFiles" :key="f.fileName" class="scanned-file-row">
+            <div v-for="f in scannedFiles" :key="f.filePath || f.fileName" class="scanned-file-row">
               <div class="file-badge-left">
                 <i class="ti ti-video text-danger"></i>
                 <div>
                   <span class="file-title-text">{{ f.fileName }}</span>
-                  <span class="file-size-text" style="display: block;">{{ formatBytes(f.size) }}</span>
+                  <span class="file-size-text" style="display: block;">{{ formatBytes(f.size) }} &bull; {{ f.filePath }}</span>
                 </div>
               </div>
-              <span class="status-tag" :class="f.isUploaded ? 'tag-success' : 'tag-secondary'">
-                {{ f.isUploaded ? 'Sudah Diunggah' : 'Antrean' }}
-              </span>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="status-tag" :class="f.isUploaded ? 'tag-success' : 'tag-secondary'">
+                  {{ f.isUploaded ? 'Sudah Diunggah' : 'Antrean' }}
+                </span>
+                <button
+                  v-if="!f.isUploaded"
+                  type="button"
+                  class="btn-scan-action"
+                  style="padding: 4px 10px; font-size: 11px;"
+                  :disabled="uploadingItemPath === f.filePath"
+                  @click="uploadServerFile(f)"
+                >
+                  <i class="ti ti-loader-2 spin-anim" v-if="uploadingItemPath === f.filePath"></i>
+                  <i class="ti ti-upload" v-else></i>
+                  <span>{{ uploadingItemPath === f.filePath ? 'Mengupload...' : 'Upload' }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Local PC Folder Files List (Outside Server) -->
+        <div v-if="localFolderFiles.length > 0" class="scanned-files-container" style="margin-top: 18px;">
+          <div class="block-sub-heading">
+            Daftar Video dari Folder PC Lokal: {{ localFolderName }} ({{ localFolderFiles.length }})
+          </div>
+          <div class="scanned-items-list">
+            <div v-for="lf in localFolderFiles" :key="lf.key" class="scanned-file-row">
+              <div class="file-badge-left">
+                <i class="ti ti-device-laptop text-info"></i>
+                <div>
+                  <span class="file-title-text">{{ lf.name }}</span>
+                  <span class="file-size-text" style="display: block;">{{ formatBytes(lf.size) }} &bull; {{ lf.relativePath }}</span>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="status-tag" :class="lf.uploaded ? 'tag-success' : 'tag-secondary'">
+                  {{ lf.uploaded ? 'Sudah Diunggah' : 'Siap Upload' }}
+                </span>
+                <button
+                  v-if="!lf.uploaded"
+                  type="button"
+                  class="btn-scan-action"
+                  style="padding: 4px 10px; font-size: 11px;"
+                  :disabled="lf.uploading"
+                  @click="uploadLocalBrowserFile(lf)"
+                >
+                  <i class="ti ti-loader-2 spin-anim" v-if="lf.uploading"></i>
+                  <i class="ti ti-upload" v-else></i>
+                  <span>{{ lf.uploading ? 'Mengupload...' : 'Upload' }}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1205,11 +1286,87 @@
         </div>
       </div>
     </div>
+
+    <!-- MODAL BROWSER FOLDER SERVER / LINUX -->
+    <div v-if="folderModal.show" class="modal-backdrop" @click.self="folderModal.show = false">
+      <div class="modal-box" style="max-width: 640px; width: 95%;">
+        <div class="modal-header">
+          <h3 class="modal-title">
+            <i class="ti ti-folders text-primary"></i> Pilih Folder di Server / Linux
+          </h3>
+          <button type="button" class="btn-close" @click="folderModal.show = false">&times;</button>
+        </div>
+
+        <div class="modal-form">
+          <!-- Shortcut Roots -->
+          <div v-if="folderModal.roots.length > 0" style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button
+              v-for="r in folderModal.roots"
+              :key="r.path"
+              type="button"
+              class="limit-pill-btn"
+              :class="{ 'is-active': folderModal.current_path === r.path }"
+              @click="openFolderBrowser(r.path)"
+            >
+              {{ r.label }}
+            </button>
+          </div>
+
+          <!-- Path Saat Ini & Tombol Naik -->
+          <div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(59, 157, 130, 0.06);">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              style="padding: 4px 10px; font-size: 12px;"
+              :disabled="!folderModal.parent_path || folderModal.loading"
+              @click="openFolderBrowser(folderModal.parent_path)"
+            >
+              <i class="ti ti-arrow-up"></i> Naik
+            </button>
+            <code style="flex: 1; font-size: 12px; word-break: break-all;">{{ folderModal.current_path }}</code>
+            <span class="badge bg-label-success">{{ folderModal.video_count }} video</span>
+          </div>
+
+          <!-- Daftar Subfolder -->
+          <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; padding: 6px;">
+            <div v-if="folderModal.loading" style="padding: 20px; text-align: center; color: var(--text-gray);">
+              <i class="ti ti-loader-2 spin-anim"></i> Memuat direktori...
+            </div>
+            <div v-else-if="folderModal.folders.length === 0" style="padding: 18px; text-align: center; color: var(--text-gray); font-size: 13px;">
+              Tidak ada subfolder di dalam direktori ini.
+            </div>
+            <div v-else style="display: flex; flex-direction: column; gap: 4px;">
+              <button
+                v-for="sub in folderModal.folders"
+                :key="sub.path"
+                type="button"
+                class="scanned-file-row"
+                style="width: 100%; text-align: left; cursor: pointer; border: 1px solid transparent;"
+                @click="openFolderBrowser(sub.path)"
+              >
+                <div class="file-badge-left">
+                  <i class="ti ti-folder text-warning"></i>
+                  <span class="file-title-text">{{ sub.name }}</span>
+                </div>
+                <i class="ti ti-chevron-right" style="color: var(--text-gray);"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" @click="folderModal.show = false">Batal</button>
+            <button type="button" class="btn btn-primary" :disabled="!folderModal.current_path" @click="confirmSelectedServerFolder">
+              <i class="ti ti-check"></i> Pilih Folder Ini
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 
 const { showSuccess, showError, showWarning } = useAlertPopup()
 
@@ -1234,6 +1391,20 @@ const uploadSpeed = ref('')
 const lastUploadedVideo = ref(null)
 const videos = ref([])
 const scannedFiles = ref([])
+const localDirInputRef = ref(null)
+const localFolderName = ref('')
+const localFolderFiles = ref([])
+const uploadingItemPath = ref('')
+
+const folderModal = reactive({
+  show: false,
+  loading: false,
+  current_path: '',
+  parent_path: null,
+  video_count: 0,
+  roots: [],
+  folders: []
+})
 
 const isScanningFolder = ref(false)
 const isSavingTemplate = ref(false)
@@ -1289,7 +1460,7 @@ const settings = ref({
   default_tags: 'project-you, video, vlog, tutorial, shorts, konten',
   default_privacy: 'unlisted',
   default_category: '28',
-  scheduler_folder: 'D:\\Videos\\Project YOU',
+  scheduler_folder: '/media/youtube',
   gdrive_folder_id: ''
 })
 
@@ -1523,6 +1694,115 @@ const testOAuthToken = async () => {
   }
 }
 
+const openFolderBrowser = async (targetPath = '') => {
+  folderModal.show = true
+  folderModal.loading = true
+  try {
+    const query = targetPath ? `?path=${encodeURIComponent(targetPath)}` : ''
+    const res = await $fetch(`${apiBase}/youtube/browse${query}`)
+    folderModal.current_path = res.current_path || ''
+    folderModal.parent_path = res.parent_path || null
+    folderModal.video_count = res.video_count || 0
+    folderModal.roots = res.roots || []
+    folderModal.folders = res.folders || []
+  } catch (err) {
+    showError('Gagal membuka direktori server: ' + (err?.data?.detail || err.message), 'Gagal Browse')
+  } finally {
+    folderModal.loading = false
+  }
+}
+
+const confirmSelectedServerFolder = async () => {
+  if (!folderModal.current_path) return
+  settings.value.scheduler_folder = folderModal.current_path
+  folderModal.show = false
+  await saveSchedulerSettings()
+}
+
+const handleLocalFolderPicked = (e) => {
+  const fileList = Array.from(e.target.files || [])
+  const videoExts = ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.ts', '.flv']
+  const videosOnly = fileList.filter((f) => {
+    const lower = f.name.toLowerCase()
+    return videoExts.some((ext) => lower.endsWith(ext))
+  })
+  if (videosOnly.length === 0) {
+    localFolderFiles.value = []
+    localFolderName.value = ''
+    showWarning('Tidak ada berkas video (.mp4, .mov, .mkv, dll.) di dalam folder PC yang dipilih.', 'Tidak Ada Video')
+    return
+  }
+  const firstRel = videosOnly[0].webkitRelativePath || videosOnly[0].name
+  localFolderName.value = firstRel.includes('/') ? firstRel.split('/')[0] : 'Folder Lokal'
+  localFolderFiles.value = videosOnly.map((f, idx) => ({
+    key: `${f.name}-${f.size}-${idx}`,
+    name: f.name,
+    size: f.size,
+    relativePath: f.webkitRelativePath || f.name,
+    file: f,
+    uploading: false,
+    uploaded: false
+  }))
+  showSuccess(`Ditemukan ${localFolderFiles.value.length} video di folder PC "${localFolderName.value}".`, 'Folder Lokal Siap')
+}
+
+const uploadServerFile = async (f) => {
+  if (!f?.filePath || uploadingItemPath.value) return
+  uploadingItemPath.value = f.filePath
+  try {
+    const res = await $fetch(`${apiBase}/youtube/upload-local`, {
+      method: 'POST',
+      body: {
+        file_path: f.filePath,
+        privacy: settings.value.default_privacy || 'unlisted',
+        category: settings.value.default_category || '28'
+      }
+    })
+    f.isUploaded = true
+    await fetchVideos()
+    showSuccess(`Video "${res.title || f.fileName}" berhasil diunggah ke YouTube! 🚀`, 'Upload Berhasil')
+  } catch (err) {
+    showError('Gagal upload file server: ' + (err?.data?.detail || err.message), 'Upload Gagal')
+  } finally {
+    uploadingItemPath.value = ''
+  }
+}
+
+const uploadLocalBrowserFile = async (lf) => {
+  if (!lf?.file || lf.uploading) return
+  lf.uploading = true
+  try {
+    const cleanName = lf.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim()
+    const todayStr = new Date().toISOString().slice(0, 10)
+    const computedTitle = (settings.value.default_title_format || '{filename}')
+      .replaceAll('{filename}', cleanName)
+      .replaceAll('{date}', todayStr)
+    const computedDesc = (settings.value.default_description || '')
+      .replaceAll('{filename}', cleanName)
+      .replaceAll('{date}', todayStr)
+
+    const formData = new FormData()
+    formData.append('file', lf.file)
+    formData.append('title', computedTitle)
+    formData.append('description', computedDesc)
+    formData.append('tags', settings.value.default_tags || '')
+    formData.append('privacy', settings.value.default_privacy || 'unlisted')
+    formData.append('category', settings.value.default_category || '28')
+
+    const res = await $fetch(`${apiBase}/youtube/upload-file`, {
+      method: 'POST',
+      body: formData
+    })
+    lf.uploaded = true
+    await fetchVideos()
+    showSuccess(`Video "${res.title || computedTitle}" berhasil diunggah ke YouTube! 🚀`, 'Upload Berhasil')
+  } catch (err) {
+    showError('Gagal upload dari folder lokal: ' + (err?.data?.detail || err.message), 'Upload Gagal')
+  } finally {
+    lf.uploading = false
+  }
+}
+
 const scanFolder = async () => {
   if (!settings.value.scheduler_folder || !settings.value.scheduler_folder.trim()) {
     showWarning('Silakan tentukan path folder terlebih dahulu untuk dipindai.', 'Path Folder Kosong')
@@ -1553,9 +1833,11 @@ const saveSchedulerSettings = async () => {
 
   isSavingScheduler.value = true
   try {
+    const cleanPath = settings.value.scheduler_folder.trim()
+    settings.value.scheduler_folder = cleanPath
     await $fetch(`${apiBase}/youtube/settings`, {
       method: 'POST',
-      body: { scheduler_folder: settings.value.scheduler_folder }
+      body: { scheduler_folder: cleanPath }
     })
     showSuccess('Path folder scheduler berhasil disimpan!', 'Pengaturan Disimpan')
     await scanFolder()

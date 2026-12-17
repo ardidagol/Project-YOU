@@ -231,6 +231,80 @@ async def upload_video_file(
             except Exception:
                 pass
 
+def _resolve_case_insensitive_posix(path_obj: Path) -> Optional[Path]:
+    """Mencoba mencocokkan segmen path secara case-insensitive di Linux (misal /media/Youtube -> /media/youtube)."""
+    parts = path_obj.parts
+    if not parts or parts[0] != "/":
+        return None
+    current = Path("/")
+    for part in parts[1:]:
+        nxt = current / part
+        if nxt.exists():
+            current = nxt
+            continue
+        if not current.is_dir():
+            return None
+        match = next((p for p in current.iterdir() if p.name.lower() == part.lower()), None)
+        if not match:
+            return None
+        current = match
+    return current
+
+
+def _resolve_scheduler_path(raw_path: str, expect_dir: bool = True) -> Path:
+    """
+    Menyelesaikan path folder/file Linux & Windows termasuk path host Docker
+    yang di-mount via SCHEDULER_HOST_DIR -> SCHEDULER_CONTAINER_DIR (/media/youtube).
+    """
+    clean = raw_path.strip().strip('"').strip("'")
+    if not clean:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Path folder tidak boleh kosong.")
+
+    candidate = Path(clean).expanduser()
+    if candidate.exists() and (candidate.is_dir() if expect_dir else candidate.is_file()):
+        return candidate
+
+    # Fallback case-insensitive untuk path POSIX (Linux case-sensitive)
+    ci_candidate = _resolve_case_insensitive_posix(candidate)
+    if ci_candidate and (ci_candidate.is_dir() if expect_dir else ci_candidate.is_file()):
+        return ci_candidate
+
+    # Petakan path host Linux (SCHEDULER_HOST_DIR) ke path mount dalam container (/media/youtube)
+    host_dir = os.getenv("SCHEDULER_HOST_DIR", "").strip().replace("\\", "/").rstrip("/")
+    container_dir = os.getenv("SCHEDULER_CONTAINER_DIR", "/media/youtube").strip() or "/media/youtube"
+    clean_posix = clean.replace("\\", "/").rstrip("/")
+
+    if host_dir and (clean_posix.lower() == host_dir.lower() or clean_posix.lower().startswith(host_dir.lower() + "/")):
+        rel = clean_posix[len(host_dir):].lstrip("/")
+        mapped = Path(container_dir) / rel if rel else Path(container_dir)
+        if mapped.exists() and (mapped.is_dir() if expect_dir else mapped.is_file()):
+            return mapped
+        ci_mapped = _resolve_case_insensitive_posix(mapped)
+        if ci_mapped and (ci_mapped.is_dir() if expect_dir else ci_mapped.is_file()):
+            return ci_mapped
+
+    # Jika host Linux di-mount ke /host_fs (misal: - /:/host_fs:ro)
+    host_fs_root = Path(os.getenv("HOST_FS_MOUNT", "/host_fs"))
+    if clean_posix.startswith("/") and host_fs_root.exists() and host_fs_root.is_dir():
+        host_candidate = host_fs_root / clean_posix.lstrip("/")
+        if host_candidate.exists() and (host_candidate.is_dir() if expect_dir else host_candidate.is_file()):
+            return host_candidate
+        ci_host = _resolve_case_insensitive_posix(host_candidate)
+        if ci_host and (ci_host.is_dir() if expect_dir else ci_host.is_file()):
+            return ci_host
+
+    if expect_dir:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"Folder '{clean}' tidak ditemukan di dalam server/container. "
+                f"Gunakan path container '{container_dir}' atau '/app/uploads' "
+                "(atau sesuaikan volume mount di docker-compose.yml)."
+            ),
+        )
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"File tidak ditemukan: '{clean}'")
+
+
 @router.post("/upload-local", summary="Upload Video dari Path Server Lokal")
 def upload_local_file(
     payload: UploadLocalRequest,
@@ -240,12 +314,15 @@ def upload_local_file(
     """Mengunggah video yang sudah ada di penyimpanan server lokal."""
     service = YouTubeService(db)
     try:
+        resolved_file = _resolve_scheduler_path(payload.file_path, expect_dir=False)
         result = service.upload_to_youtube(
-            file_path=payload.file_path,
+            file_path=str(resolved_file),
             override_meta=payload.dict(),
             user_id=current_user.id
         )
         return {"success": True, **result}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -255,40 +332,101 @@ def scan_video_folder(
     db: Session = Depends(get_db),
     _: User = Depends(require_permission("youtube:view"))
 ):
-    """Memindai file video dalam direktori yang ditentukan."""
-    clean_folder = folder.strip().strip('"').strip("'")
-    folder_path = Path(clean_folder)
-    
+    """Memindai file video dalam direktori yang ditentukan (mendukung path Linux, Windows, dan mount Docker)."""
+    target_dir = _resolve_scheduler_path(folder, expect_dir=True)
     found_files = []
     video_extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".ts", ".flv"}
-    
-    target_dir = None
-    if folder_path.exists() and folder_path.is_dir():
-        target_dir = folder_path
-    else:
-        fallback_uploads = Path("uploads")
-        if fallback_uploads.exists() and fallback_uploads.is_dir():
-            target_dir = fallback_uploads
 
-    if target_dir:
-        for entry in target_dir.iterdir():
-            if entry.is_file() and entry.suffix.lower() in video_extensions:
-                try:
-                    size = entry.stat().st_size
-                except Exception:
-                    size = 0
-                found_files.append({
-                    "fileName": entry.name,
-                    "filePath": str(entry.resolve()),
-                    "size": size,
-                    "isUploaded": False
-                })
-    
+    for entry in sorted(target_dir.iterdir(), key=lambda p: p.name.lower()):
+        if entry.is_file() and entry.suffix.lower() in video_extensions:
+            try:
+                size = entry.stat().st_size
+            except Exception:
+                size = 0
+            found_files.append({
+                "fileName": entry.name,
+                "filePath": str(entry.resolve()),
+                "size": size,
+                "isUploaded": False
+            })
+
     return {
         "success": True,
         "folder": folder,
+        "resolved_path": str(target_dir.resolve()),
         "count": len(found_files),
         "files": found_files
+    }
+
+
+@router.get("/browse", summary="Jelajahi Direktori Folder di Server / Linux")
+def browse_server_folders(
+    path: Optional[str] = Query(None, description="Path direktori yang ingin dibuka"),
+    _: User = Depends(require_permission("youtube:view"))
+):
+    """Menampilkan daftar folder di server/container Linux agar user bisa memilih folder secara visual."""
+    video_extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".ts", ".flv"}
+    container_dir = os.getenv("SCHEDULER_CONTAINER_DIR", "/media/youtube").strip() or "/media/youtube"
+    host_fs_mount = os.getenv("HOST_FS_MOUNT", "/host_fs")
+
+    # Kumpulkan shortcut folder awal yang tersedia
+    candidate_roots = [
+        ("Folder YouTube Mount", container_dir),
+        ("Host Linux Root (/)", host_fs_mount),
+        ("Folder Uploads Server", str(Path("uploads").resolve())),
+        ("Data Media (/DATA)", "/DATA"),
+        ("Media (/media)", "/media"),
+        ("Home User", str(Path.home())),
+    ]
+    roots = []
+    seen_roots = set()
+    for label, rpath in candidate_roots:
+        p = Path(rpath)
+        if p.exists() and p.is_dir():
+            resolved_str = str(p.resolve())
+            if resolved_str not in seen_roots:
+                seen_roots.add(resolved_str)
+                roots.append({"label": label, "path": resolved_str})
+
+    if path and path.strip():
+        target = _resolve_scheduler_path(path, expect_dir=True)
+    elif roots:
+        target = Path(roots[0]["path"])
+    else:
+        target = Path("/" if os.name != "nt" else Path.home())
+
+    resolved_target = target.resolve()
+    parent_path = str(resolved_target.parent) if resolved_target.parent != resolved_target else None
+
+    folders = []
+    video_count = 0
+    try:
+        for entry in sorted(resolved_target.iterdir(), key=lambda p: p.name.lower()):
+            if entry.name.startswith("."):
+                continue
+            try:
+                if entry.is_dir():
+                    folders.append({
+                        "name": entry.name,
+                        "path": str(entry.resolve())
+                    })
+                elif entry.is_file() and entry.suffix.lower() in video_extensions:
+                    video_count += 1
+            except PermissionError:
+                continue
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Izin ditolak saat membuka folder: {resolved_target}"
+        )
+
+    return {
+        "success": True,
+        "current_path": str(resolved_target),
+        "parent_path": parent_path,
+        "video_count": video_count,
+        "roots": roots,
+        "folders": folders
     }
 
 # =========================================================================

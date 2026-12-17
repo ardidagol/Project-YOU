@@ -16,7 +16,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d projectyou_db"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d projectyou_db" ]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,10 +35,15 @@ services:
     environment:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres123}@postgres:5432/projectyou_db
       - SECRET_KEY=${SECRET_KEY:-super-secret-key-project-you-2026-very-secure}
+      - SCHEDULER_HOST_DIR=${SCHEDULER_HOST_DIR:-/DATA/Media/Project Youtube}
+      - SCHEDULER_CONTAINER_DIR=${SCHEDULER_CONTAINER_DIR:-/media/youtube}
     ports:
       - "${BIND_IP:-0.0.0.0}:8100:8000"
     volumes:
       - ./backend:/app
+      - "/DATA/Media/Project Youtube:/media/youtube"
+      # Opsional: aktifkan baris di bawah agar Docker bisa membaca & memilih semua folder di Linux host
+      # - "/:/host_fs:ro"
     command: uvicorn main:app --host 0.0.0.0 --port 8000
     depends_on:
       postgres:
