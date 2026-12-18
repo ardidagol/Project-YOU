@@ -20,6 +20,7 @@ class CreateUserDto(BaseModel):
     username: str
     email: EmailStr
     password: str
+    confirm_password: Optional[str] = None
     full_name: Optional[str] = None
     role_ids: List[int]
 
@@ -31,6 +32,7 @@ class UpdateRolePermissionsDto(BaseModel):
 
 class ResetUserPasswordDto(BaseModel):
     new_password: str
+    confirm_password: Optional[str] = None
 
 class UpdateUserFullDto(BaseModel):
     username: Optional[str] = None
@@ -39,6 +41,7 @@ class UpdateUserFullDto(BaseModel):
     role_id: Optional[int] = None
     is_active: Optional[bool] = None
     password: Optional[str] = None
+    confirm_password: Optional[str] = None
 
 @router.get("/users", summary="Daftar Semua Pengguna")
 def get_users(
@@ -56,6 +59,8 @@ def create_user(
     _: User = Depends(require_permission("rbac:manage"))
 ):
     """Admin membuat pengguna baru dan langsung menentukan role-nya."""
+    if dto.confirm_password is not None and dto.password != dto.confirm_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Konfirmasi password tidak cocok!")
     service = RBACService(db)
     try:
         user = service.create_user(
@@ -86,21 +91,23 @@ def update_user_full(
     if not user:
         raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan!")
 
-    # Cek duplikasi username jika diubah (case-insensitive)
-    if dto.username and dto.username.strip().lower() != user.username.lower():
+    # Cek duplikasi username jika diubah (termasuk perubahan huruf besar/kecil)
+    if dto.username and dto.username.strip() != user.username:
         from sqlalchemy import func
-        dup = db.query(User).filter(func.lower(User.username) == dto.username.strip().lower()).first()
+        clean_username = dto.username.strip()
+        dup = db.query(User).filter(func.lower(User.username) == clean_username.lower(), User.id != user_id).first()
         if dup:
             raise HTTPException(status_code=400, detail="Username sudah digunakan oleh akun lain!")
-        user.username = dto.username.strip()
+        user.username = clean_username
 
     # Cek duplikasi email jika diubah (case-insensitive)
     if dto.email and str(dto.email).strip().lower() != user.email.lower():
         from sqlalchemy import func
-        dup = db.query(User).filter(func.lower(User.email) == str(dto.email).strip().lower()).first()
+        clean_email = str(dto.email).strip()
+        dup = db.query(User).filter(func.lower(User.email) == clean_email.lower(), User.id != user_id).first()
         if dup:
             raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain!")
-        user.email = str(dto.email).strip()
+        user.email = clean_email
 
     if dto.full_name is not None:
         user.full_name = dto.full_name
@@ -117,9 +124,12 @@ def update_user_full(
             user.role = role.name.lower()
 
     if dto.password and dto.password.strip():
-        if len(dto.password.strip()) < 4:
+        clean_pw = dto.password.strip()
+        if dto.confirm_password is not None and clean_pw != dto.confirm_password.strip():
+            raise HTTPException(status_code=400, detail="Konfirmasi password tidak cocok!")
+        if len(clean_pw) < 4:
             raise HTTPException(status_code=400, detail="Password baru minimal 4 karakter!")
-        user.hashed_password = hash_password(dto.password.strip())
+        user.hashed_password = hash_password(clean_pw)
 
     db.commit()
     db.refresh(user)
@@ -176,6 +186,8 @@ def reset_user_password(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan!")
+    if dto.confirm_password is not None and dto.new_password != dto.confirm_password:
+        raise HTTPException(status_code=400, detail="Konfirmasi password tidak cocok!")
     if len(dto.new_password) < 4:
         raise HTTPException(status_code=400, detail="Password baru minimal 4 karakter!")
     user.hashed_password = hash_password(dto.new_password)

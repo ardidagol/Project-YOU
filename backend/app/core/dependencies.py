@@ -13,10 +13,23 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.dal.user_dal import UserDAL
-from app.models.entities import User
+from app.models.entities import User, Role
 
 # Skema otentikasi Bearer Token (Header: Authorization: Bearer <token>)
 security_scheme = HTTPBearer(auto_error=False)
+
+def _get_fallback_admin(db: Session, user_dal: UserDAL) -> Optional[User]:
+    """Mengambil akun ADMIN aktif sebagai fallback jika request belum menyertakan token."""
+    admin_user = user_dal.get_by_username("admin")
+    if admin_user and admin_user.is_active:
+        return admin_user
+    return (
+        db.query(User)
+        .join(User.roles)
+        .filter(Role.name == "ADMIN", User.is_active.is_(True))
+        .order_by(User.id.asc())
+        .first()
+    )
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
@@ -28,8 +41,8 @@ def get_current_user(
     user_dal = UserDAL(db)
     if not credentials:
         # Fallback untuk Project YOU local environment jika tidak ada token
-        admin_user = user_dal.get_by_username("admin")
-        if admin_user and admin_user.is_active:
+        admin_user = _get_fallback_admin(db, user_dal)
+        if admin_user:
             return admin_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -40,8 +53,8 @@ def get_current_user(
     token = credentials.credentials
     payload = decode_access_token(token)
     if not payload:
-        admin_user = user_dal.get_by_username("admin")
-        if admin_user and admin_user.is_active:
+        admin_user = _get_fallback_admin(db, user_dal)
+        if admin_user:
             return admin_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -51,8 +64,8 @@ def get_current_user(
 
     user_id = payload.get("sub")
     if not user_id:
-        admin_user = user_dal.get_by_username("admin")
-        if admin_user and admin_user.is_active:
+        admin_user = _get_fallback_admin(db, user_dal)
+        if admin_user:
             return admin_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -61,8 +74,8 @@ def get_current_user(
 
     user = user_dal.get_by_id(int(user_id))
     if not user or not user.is_active:
-        admin_user = user_dal.get_by_username("admin")
-        if admin_user and admin_user.is_active:
+        admin_user = _get_fallback_admin(db, user_dal)
+        if admin_user:
             return admin_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

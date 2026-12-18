@@ -250,7 +250,7 @@
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 6px;">
             <!-- Status Akun -->
-            <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-group" style="margin-bottom: 0; grid-column: 1 / -1;">
               <label class="form-label font-semibold">Status Akun</label>
               <select v-model="editModal.is_active" class="form-select">
                 <option :value="true">🟢 Aktif (Dapat Login)</option>
@@ -269,6 +269,25 @@
                 class="form-control" 
                 placeholder="Kosongkan jika tidak diubah" 
               />
+            </div>
+
+            <!-- Konfirmasi Password Baru -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Konfirmasi Password</label>
+              <input 
+                type="password" 
+                v-model="editModal.confirm_password" 
+                class="form-control" 
+                placeholder="Ulangi password baru" 
+                :disabled="!editModal.password"
+              />
+              <small
+                v-if="editModal.password && editModal.confirm_password && editModal.password !== editModal.confirm_password"
+                class="text-danger"
+                style="display: block; margin-top: 4px; font-size: 11px;"
+              >
+                Konfirmasi password tidak cocok!
+              </small>
             </div>
           </div>
           <small style="color: var(--text-gray); font-size: 11px; margin-top: 2px;">
@@ -325,9 +344,23 @@
             </div>
           </div>
 
-          <div class="form-group" style="margin-bottom: 0; margin-top: 6px;">
-            <label class="form-label font-semibold">Password Akun</label>
-            <input type="password" v-model="createModal.password" class="form-control" placeholder="Minimal 6 karakter" required />
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 6px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Password Akun</label>
+              <input type="password" v-model="createModal.password" class="form-control" placeholder="Minimal 4 karakter" required />
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label font-semibold">Konfirmasi Password</label>
+              <input type="password" v-model="createModal.confirm_password" class="form-control" placeholder="Ulangi password" required />
+              <small
+                v-if="createModal.confirm_password && createModal.password !== createModal.confirm_password"
+                class="text-danger"
+                style="display: block; margin-top: 4px; font-size: 11px;"
+              >
+                Konfirmasi password tidak cocok!
+              </small>
+            </div>
           </div>
 
           <div class="modal-footer" style="margin-top: 16px;">
@@ -347,6 +380,7 @@
 
 <script setup>
 const { apiFetch } = useApi()
+const { user: currentUser, token: currentToken, setAuth } = useAuth()
 const { showSuccess, showError, showConfirm } = useAlertPopup()
 
 const activeTab = ref('users')
@@ -372,6 +406,7 @@ const editModal = reactive({
   role_id: null,
   is_active: true,
   password: '',
+  confirm_password: '',
   loading: false
 })
 
@@ -382,6 +417,7 @@ const createModal = reactive({
   email: '',
   full_name: '',
   password: '',
+  confirm_password: '',
   role_id: null,
   loading: false
 })
@@ -436,14 +472,19 @@ const openEditModal = (u) => {
   }
   editModal.is_active = u.is_active !== undefined ? u.is_active : true
   editModal.password = ''
+  editModal.confirm_password = ''
   editModal.loading = false
   editModal.show = true
 }
 
 // Submit Edit Semua Data Pengguna
 const submitEditUser = async () => {
-  if (editModal.password && editModal.password.length < 4) {
+  if (editModal.password && editModal.password.trim().length < 4) {
     showAlert('Password baru minimal 4 karakter!', false)
+    return
+  }
+  if (editModal.password && editModal.password.trim() !== (editModal.confirm_password || '').trim()) {
+    showAlert('Konfirmasi password tidak cocok!', false)
     return
   }
 
@@ -458,12 +499,24 @@ const submitEditUser = async () => {
     }
     if (editModal.password && editModal.password.trim()) {
       payload.password = editModal.password.trim()
+      payload.confirm_password = (editModal.confirm_password || '').trim()
     }
 
     const res = await apiFetch(`/rbac/users/${editModal.id}`, {
       method: 'PUT',
       body: payload
     })
+
+    // Jika akun yang sedang login ikut diubah (username / nama), perbarui cache lokal agar Topbar langsung sesuai
+    if (currentUser.value && currentUser.value.id === editModal.id && currentToken.value && res?.user) {
+      setAuth(currentToken.value, {
+        ...currentUser.value,
+        username: res.user.username,
+        email: res.user.email,
+        full_name: res.user.full_name,
+        roles: res.user.roles || currentUser.value.roles
+      })
+    }
 
     showAlert(res?.message || 'Data pengguna berhasil diperbarui!')
     editModal.show = false
@@ -481,6 +534,7 @@ const openCreateModal = () => {
   createModal.email = ''
   createModal.full_name = ''
   createModal.password = ''
+  createModal.confirm_password = ''
   if (rolesList.value.length > 0) {
     createModal.role_id = rolesList.value[0].id
   }
@@ -490,6 +544,14 @@ const openCreateModal = () => {
 
 // Submit Tambah Pengguna Baru
 const submitCreateUser = async () => {
+  if (createModal.password !== createModal.confirm_password) {
+    showAlert('Konfirmasi password tidak cocok!', false)
+    return
+  }
+  if (createModal.password.length < 4) {
+    showAlert('Password minimal 4 karakter!', false)
+    return
+  }
   createModal.loading = true
   try {
     await apiFetch('/rbac/users', {
@@ -499,6 +561,7 @@ const submitCreateUser = async () => {
         email: createModal.email,
         full_name: createModal.full_name,
         password: createModal.password,
+        confirm_password: createModal.confirm_password,
         role_ids: [createModal.role_id]
       }
     })

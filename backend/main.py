@@ -57,15 +57,15 @@ async def _youtube_token_refresh_worker():
         await asyncio.sleep(300)
 
 def _run_youtube_scheduler_once():
-    """Menjalankan 1 siklus pengecekan & auto-upload scheduler YouTube."""
+    """Menjalankan 1 siklus pengecekan & auto-upload semua scheduler YouTube (Global + Smart Scheduler)."""
     db = SessionLocal()
     try:
         service = YouTubeService(db)
-        res = service.run_scheduler_cycle(force=False)
-        if res.get("uploaded"):
-            print(f" 🚀 [YOUTUBE SCHEDULER] Berhasil upload otomatis: {res.get('file')}")
-        elif res.get("error"):
-            print(f" ⚠️ [YOUTUBE SCHEDULER] {res.get('error')}")
+        res = service.run_all_schedulers(force=False)
+        for item in res.get("uploaded_files", []):
+            print(f" 🚀 [YOUTUBE SCHEDULER] Berhasil upload otomatis ({item})")
+        for err in res.get("errors", []):
+            print(f" ⚠️ [YOUTUBE SCHEDULER] {err}")
     except Exception as exc:
         print(f" ⚠️ [YOUTUBE SCHEDULER] Error siklus scheduler: {exc}")
     finally:

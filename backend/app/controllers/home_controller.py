@@ -240,7 +240,11 @@ def get_schedules(db: Session = Depends(get_db)):
             "recurrence": s.recurrence,
             "days": s.days or [],
             "action_type": s.action_type,
-            "action_payload": s.action_payload or {},
+            "action_payload": (
+                {**s.action_payload, "refresh_token": "__KEEP__"}
+                if isinstance(s.action_payload, dict) and s.action_payload.get("refresh_token")
+                else (s.action_payload or {})
+            ),
             "enabled": bool(s.enabled),
             "last_run": s.last_run.isoformat() if s.last_run else None,
             "next_run": s.next_run.isoformat() if s.next_run else None,
@@ -259,10 +263,20 @@ def create_schedule(payload: ScheduleCreateUpdateRequest, db: Session = Depends(
 @router.put("/schedules/{schedule_id}", summary="Perbarui Jadwal")
 def update_schedule(schedule_id: int, payload: ScheduleCreateUpdateRequest, db: Session = Depends(get_db)):
     dal = ScheduleDAL(db)
-    data = payload.model_dump()
-    sc = dal.update(schedule_id, data)
-    if not sc:
+    existing = dal.get_by_id(schedule_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="Jadwal tidak ditemukan")
+    data = payload.model_dump(exclude_unset=True)
+    if (
+        isinstance(data.get("action_payload"), dict)
+        and isinstance(existing.action_payload, dict)
+        and data["action_payload"].get("refresh_token") == "__KEEP__"
+    ):
+        data["action_payload"] = {
+            **data["action_payload"],
+            "refresh_token": existing.action_payload.get("refresh_token", "")
+        }
+    dal.update(schedule_id, data)
     return {"success": True, "id": schedule_id}
 
 @router.delete("/schedules/{schedule_id}", summary="Hapus Jadwal")
@@ -278,6 +292,25 @@ def run_schedule_now(schedule_id: int, db: Session = Depends(get_db)):
     sc = dal.get_by_id(schedule_id)
     if not sc:
         raise HTTPException(status_code=404, detail="Jadwal tidak ditemukan")
+
+    if sc.type == "youtube" or sc.action_type == "youtube_upload":
+        from app.services.youtube_service import YouTubeService
+        res = YouTubeService(db).run_schedule_profile(sc, force=True)
+        if res.get("error"):
+            raise HTTPException(status_code=400, detail=res["error"])
+        if res.get("skipped") and res.get("reason") in ("no_folder", "invalid_folder", "no_oauth"):
+            raise HTTPException(status_code=400, detail=res.get("message", "Profil YouTube belum siap dijalankan."))
+        msg = res.get("message") or (
+            f"Jadwal YouTube '{sc.title}' berhasil mengupload '{res.get('file')}'!"
+            if res.get("uploaded")
+            else f"Jadwal YouTube '{sc.title}' selesai dicek."
+        )
+        return {
+            "success": True,
+            "message": msg,
+            "id": schedule_id,
+            **res,
+        }
 
     from datetime import datetime
     now = datetime.utcnow()

@@ -110,28 +110,67 @@ def seed_database(db: Session = None):
                 db.commit()
                 role_dict[existing_role.name] = existing_role
 
-        # 3. Buat Pengguna Default (admin, operator, viewer)
-        default_users = [
-            {"username": "admin", "email": "admin@projectyou.local", "name": "Master Administrator", "password": "admin123", "role": "ADMIN"},
-            {"username": "operator", "email": "operator@projectyou.local", "name": "Studio Operator", "password": "operator123", "role": "OPERATOR"},
-            {"username": "viewer", "email": "viewer@projectyou.local", "name": "Guest Viewer", "password": "viewer123", "role": "VIEWER"},
-        ]
+        # 3. Buat Pengguna Default (hanya saat database user masih kosong agar rename/ubah password admin tidak tertimpa)
+        if db.query(User).count() == 0:
+            default_users = [
+                {"username": "admin", "email": "admin@projectyou.local", "name": "Master Administrator", "password": "admin123", "role": "ADMIN"},
+                {"username": "operator", "email": "operator@projectyou.local", "name": "Studio Operator", "password": "operator123", "role": "OPERATOR"},
+                {"username": "viewer", "email": "viewer@projectyou.local", "name": "Guest Viewer", "password": "viewer123", "role": "VIEWER"},
+            ]
 
-        for udata in default_users:
-            existing_user = db.query(User).filter(func.lower(User.username) == udata["username"].lower()).first()
-            if not existing_user:
-                new_user = User(
-                    username=udata["username"],
-                    email=udata["email"],
-                    full_name=udata["name"],
-                    hashed_password=hash_password(udata["password"]),
-                    is_active=True
-                )
-                if udata["role"] in role_dict:
-                    new_user.roles.append(role_dict[udata["role"]])
-                db.add(new_user)
-                db.commit()
-                print(f"[SEED] Akun siap: {udata['username']} / {udata['password']} (Role: {udata['role']})")
+            for udata in default_users:
+                existing_user = db.query(User).filter(
+                    (func.lower(User.username) == udata["username"].lower()) |
+                    (func.lower(User.email) == udata["email"].lower())
+                ).first()
+                if not existing_user:
+                    new_user = User(
+                        username=udata["username"],
+                        email=udata["email"],
+                        full_name=udata["name"],
+                        hashed_password=hash_password(udata["password"]),
+                        is_active=True
+                    )
+                    if udata["role"] in role_dict:
+                        new_user.roles.append(role_dict[udata["role"]])
+                    db.add(new_user)
+                    db.commit()
+                    print(f"[SEED] Akun siap: {udata['username']} / {udata['password']} (Role: {udata['role']})")
+
+            # Seed Teras Studio Users (Kompatibilitas Penuh)
+            teras_users = [
+                {"username": "studio_master", "display_name": "Ardianto (Teras Master)", "role": "super_admin", "avatar_color": "#8b5cf6", "kode": "ADM", "email": "admin@teras.studio", "password": "admin", "position": "Owner & Studio Master", "avatar_text": "ADM"},
+                {"username": "kreator", "display_name": "Studio Video Creator", "role": "creator", "avatar_color": "#f59e0b", "kode": "CREATOR", "email": "creator@teras.studio", "password": "teras123", "position": "Content Creator & Editor", "avatar_text": "CRT"},
+                {"username": "keluarga", "display_name": "Keluarga Teras", "role": "family", "avatar_color": "#10b981", "kode": "HOME", "email": "keluarga@teras.studio", "password": "teras123", "position": "Anggota Keluarga", "avatar_text": "HOM"},
+                {"username": "tamu", "display_name": "Tamu / Pengunjung", "role": "viewer", "avatar_color": "#6b7280", "kode": "GUEST", "email": "tamu@teras.studio", "password": "admin", "position": "Guest Monitor", "avatar_text": "GST"}
+            ]
+            for tu in teras_users:
+                eu = db.query(User).filter(
+                    (func.lower(User.username) == tu["username"].lower()) |
+                    (func.lower(User.email) == tu["email"].lower())
+                ).first()
+                if not eu:
+                    u_obj = User(
+                        username=tu["username"],
+                        display_name=tu["display_name"],
+                        full_name=tu["display_name"],
+                        email=tu["email"],
+                        hashed_password=hash_password(tu["password"]),
+                        role=tu["role"],
+                        avatar_color=tu["avatar_color"],
+                        avatar_text=tu["avatar_text"],
+                        kode=tu["kode"],
+                        position=tu["position"],
+                        aktif=True,
+                        is_active=True
+                    )
+                    if tu["role"] in ["super_admin", "admin"] and "ADMIN" in role_dict:
+                        u_obj.roles.append(role_dict["ADMIN"])
+                    elif "OPERATOR" in role_dict:
+                        u_obj.roles.append(role_dict["OPERATOR"])
+                    db.add(u_obj)
+                    db.commit()
+                    print(f"[SEED] Akun Teras Studio siap: {tu['username']} / {tu['password']}")
 
         # 4. Seed Default YouTube Settings
         from app.services.youtube_service import YouTubeService
@@ -139,38 +178,7 @@ def seed_database(db: Session = None):
         yt_service.ensure_default_settings()
         print("[SEED] Konfigurasi YouTube Studio default berhasil disiapkan.")
 
-        # 7. Seed Teras Studio Users (Kompatibilitas Penuh)
         from app.models.entities import SmartDevice, Scene, Schedule, ActivityLog
-        teras_users = [
-            {"username": "studio_master", "display_name": "Ardianto (Teras Master)", "role": "super_admin", "avatar_color": "#8b5cf6", "kode": "ADM", "email": "admin@teras.studio", "password": "admin", "position": "Owner & Studio Master", "avatar_text": "ADM"},
-            {"username": "kreator", "display_name": "Studio Video Creator", "role": "creator", "avatar_color": "#f59e0b", "kode": "CREATOR", "email": "creator@teras.studio", "password": "teras123", "position": "Content Creator & Editor", "avatar_text": "CRT"},
-            {"username": "keluarga", "display_name": "Keluarga Teras", "role": "family", "avatar_color": "#10b981", "kode": "HOME", "email": "keluarga@teras.studio", "password": "teras123", "position": "Anggota Keluarga", "avatar_text": "HOM"},
-            {"username": "tamu", "display_name": "Tamu / Pengunjung", "role": "viewer", "avatar_color": "#6b7280", "kode": "GUEST", "email": "tamu@teras.studio", "password": "admin", "position": "Guest Monitor", "avatar_text": "GST"}
-        ]
-        for tu in teras_users:
-            eu = db.query(User).filter(func.lower(User.username) == tu["username"].lower()).first()
-            if not eu:
-                u_obj = User(
-                    username=tu["username"],
-                    display_name=tu["display_name"],
-                    full_name=tu["display_name"],
-                    email=tu["email"],
-                    hashed_password=hash_password(tu["password"]),
-                    role=tu["role"],
-                    avatar_color=tu["avatar_color"],
-                    avatar_text=tu["avatar_text"],
-                    kode=tu["kode"],
-                    position=tu["position"],
-                    aktif=True,
-                    is_active=True
-                )
-                if tu["role"] in ["super_admin", "admin"] and "ADMIN" in role_dict:
-                    u_obj.roles.append(role_dict["ADMIN"])
-                elif "OPERATOR" in role_dict:
-                    u_obj.roles.append(role_dict["OPERATOR"])
-                db.add(u_obj)
-                db.commit()
-                print(f"[SEED] Akun Teras Studio siap: {tu['username']} / {tu['password']}")
 
         # 8. Seed Smart Devices
         if db.query(SmartDevice).count() == 0:

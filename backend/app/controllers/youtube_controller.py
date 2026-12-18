@@ -10,11 +10,18 @@ import shutil
 from typing import Optional, Dict, Any, List
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import require_permission, get_current_user
-from app.services.youtube_service import YouTubeService, resolve_scheduler_path, VIDEO_EXTENSIONS
+from app.services.youtube_service import (
+    YouTubeService,
+    resolve_scheduler_path,
+    VIDEO_EXTENSIONS,
+    YOUTUBE_CATEGORIES,
+    CATEGORY_DEFAULT_TAGS,
+)
 from app.models.entities import User
 from app.config import settings
 
@@ -45,6 +52,8 @@ class UploadLocalRequest(BaseModel):
     tags: Optional[str] = None
     privacy: Optional[str] = "unlisted"
     category: Optional[str] = "28"
+    thumbnail_mode: Optional[str] = None
+    thumbnail_path: Optional[str] = None
 
 class QueueUploadRequest(BaseModel):
     video_id: Optional[int] = None
@@ -53,6 +62,45 @@ class QueueUploadRequest(BaseModel):
     tags: str
     privacy_status: str = "unlisted"
     category_id: str = "28"
+
+class YouTubeScheduleProfileRequest(BaseModel):
+    title: str
+    description_note: Optional[str] = None
+    folder: Optional[str] = ""
+    enabled: Optional[bool] = True
+    mode: Optional[str] = "specific_days"
+    active_days: Optional[List[str]] = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    upload_times: Optional[List[str]] = ["09:00", "17:00"]
+    interval_minutes: Optional[int] = 30
+    daily_limit: Optional[str] = "2"
+    timezone_offset: Optional[str] = "7"
+    auto_delete_days: Optional[int] = 7
+    title_format: Optional[str] = "{filename}"
+    description: Optional[str] = ""
+    tags: Optional[str] = ""
+    privacy: Optional[str] = "unlisted"
+    category: Optional[str] = "28"
+    niche: Optional[str] = None
+    ai_title_mode: Optional[str] = "hybrid"
+    thumbnail_mode: Optional[str] = "auto_frame"
+    refresh_token: Optional[str] = "__KEEP__"
+
+
+class CustomNicheRequest(BaseModel):
+    key: Optional[str] = None
+    label: str
+    youtube_category_id: str = "24"
+    tone: Optional[str] = "diskusi"
+    auto_shorts: Optional[bool] = False
+    sample_channels: Optional[str] = "Custom Channel"
+    tags: Optional[str] = ""
+
+
+class GenerateTitleRequest(BaseModel):
+    filename: str
+    category_id: Optional[str] = None
+    niche: Optional[str] = None
+    ai_mode: Optional[str] = None
 
 # =========================================================================
 # 1. PENGATURAN (SETTINGS) & OAUTH GOOGLE
@@ -71,11 +119,109 @@ def get_settings(
 def save_settings(
     payload: Dict[str, Any],
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("youtube:upload"))
+    current_user: User = Depends(require_permission("youtube:upload"))
 ):
     """Menyimpan key-value pengaturan format, scheduler, dan Google OAuth."""
     service = YouTubeService(db)
-    return service.save_settings(payload)
+    data = dict(payload)
+    if any(k.startswith("scheduler_") for k in data.keys()):
+        data["scheduler_owner_id"] = str(current_user.id)
+    return service.save_settings(data)
+
+
+@router.get("/categories", summary="Daftar Kategori YouTube, Niche Konten & Tag Bawaan Lengkap")
+def get_youtube_categories(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:view"))
+):
+    """Mengembalikan daftar kategori YouTube resmi, tema/niche konten (termasuk custom), & tag bawaan."""
+    service = YouTubeService(db)
+    return {
+        "categories": YOUTUBE_CATEGORIES,
+        "default_tags_by_category": CATEGORY_DEFAULT_TAGS,
+        "niches": service.list_all_niches(),
+    }
+
+
+@router.post("/niches", summary="Tambah atau Update Kategori/Tema Konten Custom")
+def save_custom_niche(
+    payload: CustomNicheRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    try:
+        return YouTubeService(db).save_custom_niche(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.delete("/niches/{niche_key}", summary="Hapus Tema/Kategori Custom")
+def delete_custom_niche(
+    niche_key: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    try:
+        return YouTubeService(db).delete_custom_niche(niche_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.post("/generate-title", summary="Racik Judul Menarik, Deskripsi & Tags (Gemini + Smart Lokal)")
+def generate_smart_title(
+    payload: GenerateTitleRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    return YouTubeService(db).generate_smart_metadata(
+        raw_filename=payload.filename,
+        category_id=payload.category_id,
+        niche_key=payload.niche,
+        ai_mode=payload.ai_mode,
+    )
+
+
+@router.post("/settings/reset-template", summary="Reset Template Judul, Deskripsi & Tag ke Default")
+def reset_template_defaults(
+    category: Optional[str] = Query(None, description="ID Kategori YouTube target"),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    """Mengembalikan template judul, deskripsi (bersih), dan tags ke default kategori."""
+    return YouTubeService(db).reset_template_defaults(category_id=category)
+
+
+@router.post("/settings/default-thumbnail", summary="Upload Gambar Thumbnail Default YouTube")
+async def upload_default_thumbnail(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    """Menyimpan gambar default thumbnail (dipakai saat mode custom_default atau fallback scheduler)."""
+    upload_dir = Path("uploads/temp")
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    tmp_img = upload_dir / f"def_thumb_{file.filename}"
+    try:
+        with open(tmp_img, "wb") as buf:
+            shutil.copyfileobj(file.file, buf)
+        return YouTubeService(db).save_default_thumbnail(str(tmp_img))
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Gagal memproses gambar thumbnail: {exc}")
+    finally:
+        if tmp_img.exists():
+            try:
+                os.remove(tmp_img)
+            except Exception:
+                pass
+
+
+@router.get("/settings/default-thumbnail/preview", summary="Preview Gambar Thumbnail Default")
+def preview_default_thumbnail(db: Session = Depends(get_db)):
+    service = YouTubeService(db)
+    thumb_path = service.get_settings(mask_secret=True).get("default_thumbnail_path", "").strip()
+    if not thumb_path or not os.path.exists(thumb_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thumbnail default belum diatur.")
+    return FileResponse(thumb_path, media_type="image/jpeg")
 
 @router.get("/auth/url", summary="Generate Google OAuth Login URL")
 def get_auth_url(
@@ -151,6 +297,7 @@ def list_videos(
             "status": r.status,
             "progress": r.progress_percentage,
             "video_url": r.youtube_url or (f"https://youtu.be/{r.youtube_id}" if r.youtube_id else None),
+            "thumbnail_url": f"https://i.ytimg.com/vi/{r.youtube_id}/mqdefault.jpg" if r.youtube_id else None,
             "file_name": r.file_name,
             "file_size": r.file_size,
             "created_at": r.created_at.isoformat() if r.created_at else None
@@ -188,6 +335,40 @@ def delete_video(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video tidak ditemukan!")
     return {"success": True, "message": "Video berhasil dihapus dari riwayat."}
 
+@router.post("/videos/{video_key}/thumbnail", summary="Upload / Ganti Thumbnail Video YouTube")
+async def set_existing_video_thumbnail(
+    video_key: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    """Mengunggah/mengubah thumbnail untuk video YouTube yang sudah ada di riwayat."""
+    from app.models.entities import YouTubeUpload
+    service = YouTubeService(db)
+    yt_id = video_key.strip()
+    if video_key.isdigit():
+        row = db.query(YouTubeUpload).filter(YouTubeUpload.id == int(video_key)).first()
+        if row and row.youtube_id:
+            yt_id = row.youtube_id
+
+    upload_dir = Path("uploads/temp")
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    tmp_thumb = upload_dir / f"thumb_{file.filename}"
+    try:
+        with open(tmp_thumb, "wb") as buf:
+            shutil.copyfileobj(file.file, buf)
+        res = service.upload_thumbnail_from_file(yt_id, str(tmp_thumb))
+        return {"success": True, "youtube_id": yt_id, **res}
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    finally:
+        if tmp_thumb.exists():
+            try:
+                os.remove(tmp_thumb)
+            except Exception:
+                pass
+
+
 # =========================================================================
 # 3. PROSES PENGUNGGAHAN (UPLOAD)
 # =========================================================================
@@ -200,17 +381,23 @@ async def upload_video_file(
     tags: Optional[str] = Form(None),
     privacy: Optional[str] = Form("unlisted"),
     category: Optional[str] = Form("28"),
+    thumbnail_mode: Optional[str] = Form(None),
+    thumbnail: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("youtube:upload"))
 ):
-    """Mengunggah file video dari klien, lalu mentransfernya ke YouTube via Google API."""
+    """Mengunggah file video + opsional thumbnail dari klien ke YouTube via Google API."""
     upload_dir = Path("uploads/temp")
     upload_dir.mkdir(parents=True, exist_ok=True)
     tmp_path = upload_dir / f"yt_{file.filename}"
+    tmp_thumb = (upload_dir / f"yt_thumb_{thumbnail.filename}") if thumbnail and thumbnail.filename else None
 
     try:
         with open(tmp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
+        if tmp_thumb is not None and thumbnail is not None:
+            with open(tmp_thumb, "wb") as tbuf:
+                shutil.copyfileobj(thumbnail.file, tbuf)
 
         service = YouTubeService(db)
         meta = {
@@ -218,18 +405,25 @@ async def upload_video_file(
             "description": description,
             "tags": tags,
             "privacy": privacy,
-            "category": category
+            "category": category,
+            "thumbnail_mode": thumbnail_mode,
         }
-        result = service.upload_to_youtube(str(tmp_path), override_meta=meta, user_id=current_user.id)
+        result = service.upload_to_youtube(
+            str(tmp_path),
+            override_meta=meta,
+            user_id=current_user.id,
+            thumbnail_path=str(tmp_thumb) if tmp_thumb else None
+        )
         return {"success": True, **result}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     finally:
-        if tmp_path.exists():
-            try:
-                os.remove(tmp_path)
-            except Exception:
-                pass
+        for p in (tmp_path, tmp_thumb):
+            if p and p.exists():
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
 
 def _resolve_scheduler_path(raw_path: str, expect_dir: bool = True) -> Path:
     """Wrapper HTTPException untuk resolve_scheduler_path dari YouTubeService."""
@@ -270,7 +464,8 @@ def scan_video_folder(
 ):
     """Memindai file video dalam direktori yang ditentukan (mendukung path Linux, Windows, dan mount Docker)."""
     target_dir = _resolve_scheduler_path(folder, expect_dir=True)
-    uploaded_names = YouTubeService(db).get_uploaded_filenames()
+    yt_service = YouTubeService(db)
+    uploaded_map = yt_service.get_uploaded_records_map()
     found_files = []
 
     for entry in sorted(target_dir.iterdir(), key=lambda p: p.name.lower()):
@@ -279,11 +474,13 @@ def scan_video_folder(
                 size = entry.stat().st_size
             except Exception:
                 size = 0
+            uploaded_at = uploaded_map.get(entry.name)
             found_files.append({
                 "fileName": entry.name,
                 "filePath": str(entry.resolve()),
                 "size": size,
-                "isUploaded": entry.name in uploaded_names
+                "isUploaded": uploaded_at is not None,
+                "uploadedAt": uploaded_at.isoformat() + "Z" if uploaded_at else None
             })
 
     return {
@@ -309,13 +506,126 @@ def run_scheduler_now(
     db: Session = Depends(get_db),
     _: User = Depends(require_permission("youtube:upload"))
 ):
-    """Memicu eksekusi 1 siklus upload scheduler secara manual saat ini juga."""
+    """Memicu eksekusi 1 siklus upload scheduler global secara manual saat ini juga."""
     result = YouTubeService(db).run_scheduler_cycle(force=True)
     if result.get("error"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result["error"])
     if result.get("skipped") and result.get("reason") in ("no_folder", "invalid_folder", "no_oauth"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.get("message", "Scheduler gagal dijalankan"))
     return {"success": True, **result}
+
+
+@router.post("/scheduler/cleanup", summary="Sapu File Terupload (>= N Hari) Global Scheduler")
+def cleanup_global_scheduler_files(
+    retention_days: Optional[int] = Query(None, ge=1, le=365),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    """Menghapus file lokal yang sudah sukses terupload >= N hari pada folder global tanpa menghapus log DB."""
+    service = YouTubeService(db)
+    settings = service.get_settings(mask_secret=True)
+    days_val = retention_days if retention_days is not None else int(settings.get("scheduler_auto_delete_days", "7") or "7")
+    res = service.cleanup_uploaded_files(
+        folder=settings.get("scheduler_folder", ""),
+        retention_days=max(1, days_val),
+        source_label="Global Scheduler",
+    )
+    if res.get("skipped"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=res.get("message", "Folder belum diatur atau tidak valid."))
+    if res.get("deleted_count", 0) > 0:
+        total_del = int(settings.get("scheduler_deleted_count", "0") or "0") + res["deleted_count"]
+        service.yt_dal.set_settings({
+            "scheduler_last_cleanup_at": res["cleaned_at"],
+            "scheduler_deleted_count": str(total_del)
+        })
+    return {"success": True, **res}
+
+
+# =========================================================================
+# 3B. MULTI-SCHEDULER PROFILES (SINKRON DENGAN SMART SCHEDULER)
+# =========================================================================
+
+@router.get("/schedulers", summary="Daftar Profil Multi-Scheduler YouTube")
+def list_youtube_schedulers(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:view"))
+):
+    """Mengambil semua profil YouTube Scheduler (sinkron 2 arah dengan Smart Scheduler)."""
+    return YouTubeService(db).list_youtube_schedules()
+
+
+@router.post("/schedulers", summary="Buat Profil Scheduler YouTube Baru")
+def create_youtube_scheduler(
+    payload: YouTubeScheduleProfileRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("youtube:upload"))
+):
+    service = YouTubeService(db)
+    try:
+        profile = service.create_youtube_schedule(payload.model_dump(), user_id=current_user.id)
+        return {"success": True, "message": f"Profil scheduler '{profile['title']}' berhasil dibuat!", "profile": profile}
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.put("/schedulers/{schedule_id}", summary="Update Profil Scheduler YouTube")
+def update_youtube_scheduler(
+    schedule_id: int,
+    payload: YouTubeScheduleProfileRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    service = YouTubeService(db)
+    try:
+        profile = service.update_youtube_schedule(schedule_id, payload.model_dump(exclude_unset=True))
+        return {"success": True, "message": f"Profil scheduler '{profile['title']}' berhasil diperbarui!", "profile": profile}
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.delete("/schedulers/{schedule_id}", summary="Hapus Profil Scheduler YouTube")
+def delete_youtube_scheduler(
+    schedule_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    ok = YouTubeService(db).delete_youtube_schedule(schedule_id)
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profil scheduler tidak ditemukan")
+    return {"success": True, "message": "Profil scheduler dihapus (riwayat log DB tetap utuh)."}
+
+
+@router.post("/schedulers/{schedule_id}/run-now", summary="Jalankan 1 Profil Scheduler YouTube Sekarang")
+def run_youtube_scheduler_profile(
+    schedule_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    from app.dal.schedule_dal import ScheduleDAL
+    sc = ScheduleDAL(db).get_by_id(schedule_id)
+    if not sc or (sc.type != "youtube" and sc.action_type != "youtube_upload"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profil scheduler YouTube tidak ditemukan")
+    result = YouTubeService(db).run_schedule_profile(sc, force=True)
+    if result.get("error"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result["error"])
+    if result.get("skipped") and result.get("reason") in ("no_folder", "invalid_folder", "no_oauth"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.get("message", "Scheduler gagal dijalankan"))
+    return {"success": True, **result}
+
+
+@router.post("/schedulers/{schedule_id}/cleanup", summary="Sapu File Terupload (>= N Hari) pada Profil")
+def cleanup_youtube_scheduler_profile(
+    schedule_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("youtube:upload"))
+):
+    try:
+        res = YouTubeService(db).cleanup_schedule_profile(schedule_id)
+        if res.get("skipped"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=res.get("message", "Pembersihan dilewati."))
+        return {"success": True, **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
 @router.get("/browse", summary="Jelajahi Direktori Folder di Server / Linux")
