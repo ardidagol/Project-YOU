@@ -14,15 +14,22 @@ from pathlib import Path
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.core.database import get_db
+from app.core.dependencies import get_current_user
 from app.dal.clip_dal import ClipDAL
 from app.services.clip_processor_service import ClipProcessorService
 from app.services.youtube_service import YouTubeService
 
-router = APIRouter(prefix="/clips", tags=["Auto Clip & Opus-style AI Video Cutter"])
+_download_bearer = HTTPBearer(auto_error=False)
+
+router = APIRouter(
+    prefix="/clips",
+    tags=["Auto Clip & Opus-style AI Video Cutter"]
+)
 
 class CreateClipJobJson(BaseModel):
     file_path: str
@@ -38,7 +45,7 @@ class UploadClipYouTubeRequest(BaseModel):
     privacy: Optional[str] = "unlisted"
     category: Optional[str] = "22"
 
-@router.get("/jobs", summary="Daftar Pekerjaan Potong Video")
+@router.get("/jobs", summary="Daftar Pekerjaan Potong Video", dependencies=[Depends(get_current_user)])
 def list_clip_jobs(db: Session = Depends(get_db)):
     dal = ClipDAL(db)
     jobs = dal.get_all_jobs()
@@ -61,7 +68,7 @@ def list_clip_jobs(db: Session = Depends(get_db)):
         for j in jobs
     ]
 
-@router.get("/jobs/{job_id}", summary="Detail Pekerjaan & Klip Terpotong")
+@router.get("/jobs/{job_id}", summary="Detail Pekerjaan & Klip Terpotong", dependencies=[Depends(get_current_user)])
 def get_clip_job(job_id: int, db: Session = Depends(get_db)):
     dal = ClipDAL(db)
     job = dal.get_job_by_id(job_id)
@@ -100,7 +107,7 @@ def get_clip_job(job_id: int, db: Session = Depends(get_db)):
         ]
     }
 
-@router.post("/jobs", summary="Mulai Pemotongan Video Otomatis")
+@router.post("/jobs", summary="Mulai Pemotongan Video Otomatis", dependencies=[Depends(get_current_user)])
 async def create_clip_job(
     file: Optional[UploadFile] = File(None),
     file_path: Optional[str] = Form(None),
@@ -157,7 +164,7 @@ async def create_clip_job(
         "target_count": target_count
     }
 
-@router.delete("/jobs/{job_id}", summary="Hapus Job & Berkas Klip")
+@router.delete("/jobs/{job_id}", summary="Hapus Job & Berkas Klip", dependencies=[Depends(get_current_user)])
 def delete_clip_job(job_id: int, db: Session = Depends(get_db)):
     dal = ClipDAL(db)
     job = dal.get_job_by_id(job_id)
@@ -172,7 +179,7 @@ def delete_clip_job(job_id: int, db: Session = Depends(get_db)):
     dal.delete_job(job_id)
     return {"success": True}
 
-@router.get("", summary="Daftar Semua Klip")
+@router.get("", summary="Daftar Semua Klip", dependencies=[Depends(get_current_user)])
 def list_clips(job_id: Optional[int] = Query(None), db: Session = Depends(get_db)):
     dal = ClipDAL(db)
     clips = dal.get_all_clips(job_id=job_id)
@@ -197,7 +204,17 @@ def list_clips(job_id: Optional[int] = Query(None), db: Session = Depends(get_db
     ]
 
 @router.get("/{clip_id}/download", summary="Download File Klip Video")
-def download_clip(clip_id: int, db: Session = Depends(get_db)):
+def download_clip(
+    clip_id: int,
+    token: Optional[str] = Query(None, description="Opsional Bearer token untuk tautan unduh langsung"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_download_bearer),
+    db: Session = Depends(get_db)
+):
+    resolved_creds = credentials or (
+        HTTPAuthorizationCredentials(scheme="Bearer", credentials=token) if token else None
+    )
+    get_current_user(credentials=resolved_creds, db=db)
+
     dal = ClipDAL(db)
     clip = dal.get_clip_by_id(clip_id)
     if not clip or not clip.file_path or not os.path.exists(clip.file_path):
@@ -208,7 +225,7 @@ def download_clip(clip_id: int, db: Session = Depends(get_db)):
         filename=clip.file_name or f"clip_{clip_id}.mp4"
     )
 
-@router.post("/{clip_id}/upload-youtube", summary="Publikasikan Klip ke YouTube")
+@router.post("/{clip_id}/upload-youtube", summary="Publikasikan Klip ke YouTube", dependencies=[Depends(get_current_user)])
 def upload_clip_to_youtube(
     clip_id: int,
     payload: UploadClipYouTubeRequest,

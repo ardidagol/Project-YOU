@@ -273,9 +273,7 @@
 import { ref, computed, onMounted } from 'vue'
 
 const { showSuccess, showError } = useAlertPopup()
-
-const config = useRuntimeConfig()
-const apiBase = config.public.apiBase || 'http://localhost:8000/api'
+const { apiFetch } = useApi()
 const { user } = useAuth()
 
 const devices = ref([])
@@ -311,9 +309,9 @@ const nextScheduleTitle = computed(() => {
 const fetchDashboardData = async () => {
   try {
     const [devRes, schRes, logRes] = await Promise.all([
-      $fetch(`${apiBase}/devices`).catch(() => []),
-      $fetch(`${apiBase}/schedules`).catch(() => []),
-      $fetch(`${apiBase}/activity-logs?limit=5`).catch(() => [])
+      apiFetch('/devices').catch(() => []),
+      apiFetch('/schedules').catch(() => []),
+      apiFetch('/activity-logs?limit=5').catch(() => [])
     ])
     devices.value = devRes || []
     schedules.value = schRes || []
@@ -327,7 +325,7 @@ const toggleDevice = async (dev) => {
   const newState = !dev.state
   dev.state = newState
   try {
-    await $fetch(`${apiBase}/devices/${dev.id}`, {
+    await apiFetch(`/devices/${dev.id}`, {
       method: 'PATCH',
       body: { state: newState }
     })
@@ -338,7 +336,7 @@ const toggleDevice = async (dev) => {
 
 const triggerModeStudio = async () => {
   try {
-    await $fetch(`${apiBase}/scenes/scene_studio_mode/activate`, { method: 'POST' })
+    await apiFetch('/scenes/scene_studio_mode/activate', { method: 'POST' })
     showSuccess('Mode Studio Rekaman Berhasil Diaktifkan! 🎬', 'Mode Studio Aktif')
     await fetchDashboardData()
   } catch (err) {

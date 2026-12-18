@@ -14,6 +14,11 @@
         </p>
       </div>
 
+      <!-- Alert Pesan Sesi Berakhir -->
+      <div v-if="reasonMessage" class="bg-label-warning" style="padding: 10px 14px; border-radius: 8px; margin-bottom: 18px; font-size: 13px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a;">
+        <i class="ti ti-clock-exclamation"></i> {{ reasonMessage }}
+      </div>
+
       <!-- Alert Pesan Error jika login gagal -->
       <div v-if="errorMessage" class="bg-label-danger" style="padding: 10px 14px; border-radius: 8px; margin-bottom: 18px; font-size: 13px;">
         <i class="ti ti-alert-circle"></i> {{ errorMessage }}
@@ -66,11 +71,47 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label class="form-label">Keamanan CAPTCHA</label>
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+            <div style="flex: 1; height: 56px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+              <img
+                v-if="captcha.image"
+                :src="captcha.image"
+                alt="CAPTCHA Keamanan"
+                style="height: 54px; width: auto; display: block; user-select: none;"
+              />
+              <span v-else style="font-size: 12px; color: var(--text-gray);">Memuat CAPTCHA...</span>
+            </div>
+            <button
+              type="button"
+              @click="loadCaptcha"
+              :disabled="captcha.loading"
+              title="Muat ulang gambar CAPTCHA"
+              class="btn btn-secondary"
+              style="height: 56px; padding: 0 14px; display: flex; align-items: center; justify-content: center;"
+            >
+              <i class="ti ti-refresh" :style="captcha.loading ? 'animation: spin 1s infinite linear;' : ''"></i>
+            </button>
+          </div>
+          <input
+            type="text"
+            v-model="form.captcha_code"
+            class="form-control"
+            placeholder="Ketik 5 karakter kode di atas (tanpa spasi)"
+            autocomplete="off"
+            autocapitalize="characters"
+            maxlength="8"
+            style="letter-spacing: 2px; font-weight: 600;"
+            required
+          />
+        </div>
+
         <button 
           type="submit" 
           class="btn btn-primary" 
           style="width: 100%; margin-top: 8px; padding: 11px;"
-          :disabled="isLoading"
+          :disabled="isLoading || !captcha.id"
         >
           <i v-if="isLoading" class="ti ti-loader" style="animation: spin 1s infinite linear;"></i>
           <span>{{ isLoading ? 'Sedang Masuk...' : 'Masuk ke Sistem' }}</span>
@@ -108,6 +149,41 @@
               v-model="forgotModal.identifier"
               class="form-control"
               placeholder="Contoh: ardianto atau admin@projectyou.local"
+              required
+            />
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label font-semibold">Kode CAPTCHA</label>
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <div style="flex: 1; height: 52px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                <img
+                  v-if="forgotCaptcha.image"
+                  :src="forgotCaptcha.image"
+                  alt="CAPTCHA Reset Password"
+                  style="height: 50px; width: auto; display: block; user-select: none;"
+                />
+                <span v-else style="font-size: 12px; color: var(--text-gray);">Memuat...</span>
+              </div>
+              <button
+                type="button"
+                @click="loadForgotCaptcha"
+                :disabled="forgotCaptcha.loading"
+                title="Muat ulang CAPTCHA"
+                class="btn btn-secondary"
+                style="height: 52px; padding: 0 12px;"
+              >
+                <i class="ti ti-refresh"></i>
+              </button>
+            </div>
+            <input
+              type="text"
+              v-model="forgotModal.captcha_code"
+              class="form-control"
+              placeholder="Ketik 5 karakter kode CAPTCHA"
+              autocomplete="off"
+              autocapitalize="characters"
+              maxlength="8"
+              style="letter-spacing: 2px; font-weight: 600;"
               required
             />
           </div>
@@ -188,10 +264,24 @@ definePageMeta({
 
 const { setAuth } = useAuth()
 const { apiFetch } = useApi()
+const route = useRoute()
 
 const form = reactive({
   username: '',
-  password: ''
+  password: '',
+  captcha_code: ''
+})
+
+const captcha = reactive({
+  id: '',
+  image: '',
+  loading: false
+})
+
+const forgotCaptcha = reactive({
+  id: '',
+  image: '',
+  loading: false
 })
 
 const showPassword = ref(false)
@@ -199,10 +289,52 @@ const isLoading = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 
+const reasonMessage = computed(() => {
+  const reason = route.query?.reason
+  if (reason === 'idle') {
+    return 'Sesi berakhir otomatis karena tidak aktif. Silakan login kembali.'
+  }
+  if (reason === 'expired') {
+    return 'Sesi login Anda telah kedaluwarsa atau dicabut. Silakan masuk kembali.'
+  }
+  return ''
+})
+
+const loadCaptcha = async () => {
+  captcha.loading = true
+  try {
+    const res = await apiFetch('/auth/captcha')
+    captcha.id = res?.captcha_id || ''
+    captcha.image = res?.image || ''
+  } catch (err) {
+    errorMessage.value = 'Gagal memuat gambar CAPTCHA dari server.'
+  } finally {
+    captcha.loading = false
+  }
+}
+
+const loadForgotCaptcha = async () => {
+  forgotCaptcha.loading = true
+  try {
+    const res = await apiFetch('/auth/captcha')
+    forgotCaptcha.id = res?.captcha_id || ''
+    forgotCaptcha.image = res?.image || ''
+  } catch (err) {
+    forgotModal.error = 'Gagal memuat gambar CAPTCHA.'
+  } finally {
+    forgotCaptcha.loading = false
+  }
+}
+
+onMounted(() => {
+  loadCaptcha()
+})
+
 const forgotModal = reactive({
   show: false,
   step: 1,
   identifier: '',
+  captcha_code: '',
   reset_code: '',
   new_password: '',
   confirm_password: '',
@@ -216,11 +348,13 @@ const openForgotModal = () => {
   forgotModal.show = true
   forgotModal.step = 1
   forgotModal.identifier = form.username || ''
+  forgotModal.captcha_code = ''
   forgotModal.reset_code = ''
   forgotModal.new_password = ''
   forgotModal.confirm_password = ''
   forgotModal.error = ''
   forgotModal.info = ''
+  loadForgotCaptcha()
 }
 
 const requestResetCode = async () => {
@@ -230,12 +364,18 @@ const requestResetCode = async () => {
   try {
     const res = await apiFetch('/auth/forgot-password', {
       method: 'POST',
-      body: { identifier: forgotModal.identifier.trim() }
+      body: {
+        identifier: forgotModal.identifier.trim(),
+        captcha_id: forgotCaptcha.id,
+        captcha_code: forgotModal.captcha_code.trim()
+      }
     })
     forgotModal.info = res?.message || 'Kode reset 6 digit sudah dibuat.'
     forgotModal.step = 2
   } catch (err) {
     forgotModal.error = err?.data?.detail || 'Gagal membuat kode reset password.'
+    forgotModal.captcha_code = ''
+    await loadForgotCaptcha()
   } finally {
     forgotModal.loading = false
   }
@@ -281,16 +421,20 @@ const handleLogin = async () => {
       method: 'POST',
       body: {
         username: form.username.trim(),
-        password: form.password
+        password: form.password,
+        captcha_id: captcha.id,
+        captcha_code: form.captcha_code.trim()
       }
     })
 
     if (res?.access_token) {
-      setAuth(res.access_token, res.user)
+      setAuth(res.access_token, res.user, res.idle_timeout_minutes)
       navigateTo('/')
     }
   } catch (err) {
-    errorMessage.value = err?.data?.detail || 'Gagal masuk. Periksa kembali username dan password Anda.'
+    errorMessage.value = err?.data?.detail || 'Gagal masuk. Periksa kembali username, password, dan kode CAPTCHA Anda.'
+    form.captcha_code = ''
+    await loadCaptcha()
   } finally {
     isLoading.value = false
   }

@@ -147,6 +147,33 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sch-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-delete-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-delete-icon:hover {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
 }
 
 .sch-time-badge {
@@ -175,16 +202,10 @@
 .sch-title {
   font-weight: 700;
   font-size: 1.05rem;
-  color: var(--text-dark, #0f172a);
+  color: #0f172a;
 }
 
-[data-theme="dark"] .sch-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.sch-title {
+[data-theme="dark"] .sch-title {
   color: #f8fafc;
 }
 

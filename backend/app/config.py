@@ -27,10 +27,14 @@ class Settings(BaseSettings):
         f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
     )
 
-    # Keamanan JWT (JSON Web Token)
+    # Keamanan JWT (JSON Web Token) & Perlindungan Sesi / Brute Force
     SECRET_KEY: str = os.getenv("SECRET_KEY", "super-secret-key-project-you-2026-very-secure")
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 # 24 Jam
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480")) # Maks 8 jam per sesi
+    SESSION_IDLE_TIMEOUT_MINUTES: int = int(os.getenv("SESSION_IDLE_TIMEOUT_MINUTES", "120")) # Putus jika idle 2 jam
+    LOGIN_MAX_ATTEMPTS: int = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
+    LOGIN_LOCKOUT_MINUTES: int = int(os.getenv("LOGIN_LOCKOUT_MINUTES", "15"))
+    ALLOW_PUBLIC_REGISTER: bool = os.getenv("ALLOW_PUBLIC_REGISTER", "false").lower() == "true"
 
     # Folder Upload Video & Klip
     UPLOAD_DIR: Path = BASE_DIR / "uploads"

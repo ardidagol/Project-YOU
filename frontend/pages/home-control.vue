@@ -214,9 +214,7 @@
 import { ref, computed, onMounted } from 'vue'
 
 const { showSuccess, showError } = useAlertPopup()
-
-const config = useRuntimeConfig()
-const apiBase = config.public.apiBase || 'http://localhost:8000/api'
+const { apiFetch } = useApi()
 
 const devices = ref([])
 const scenes = ref([])
@@ -244,7 +242,7 @@ const onlineCount = computed(() => {
 
 const fetchDevices = async () => {
   try {
-    const res = await $fetch(`${apiBase}/devices`)
+    const res = await apiFetch('/devices')
     devices.value = res || []
   } catch (err) {
     console.error('Gagal mengambil data perangkat:', err)
@@ -253,7 +251,7 @@ const fetchDevices = async () => {
 
 const fetchScenes = async () => {
   try {
-    const res = await $fetch(`${apiBase}/scenes`)
+    const res = await apiFetch('/scenes')
     scenes.value = res || []
   } catch (err) {
     console.error('Gagal mengambil data scenes:', err)
@@ -262,7 +260,7 @@ const fetchScenes = async () => {
 
 const fetchLogs = async () => {
   try {
-    const res = await $fetch(`${apiBase}/activity-logs?limit=15`)
+    const res = await apiFetch('/activity-logs?limit=15')
     logs.value = res || []
   } catch (err) {
     console.error('Gagal mengambil activity logs:', err)
@@ -273,7 +271,7 @@ const toggleDeviceState = async (dev) => {
   const newState = !dev.state
   dev.state = newState
   try {
-    await $fetch(`${apiBase}/devices/${dev.id}`, {
+    await apiFetch(`/devices/${dev.id}`, {
       method: 'PATCH',
       body: { state: newState }
     })
@@ -288,7 +286,7 @@ const updateBrightness = async (dev, val) => {
   const brightness = parseInt(val)
   dev.brightness = brightness
   try {
-    await $fetch(`${apiBase}/devices/${dev.id}`, {
+    await apiFetch(`/devices/${dev.id}`, {
       method: 'PATCH',
       body: { brightness }
     })
@@ -302,7 +300,7 @@ const changeTemp = async (dev, delta) => {
   const newTemp = Math.min(30, Math.max(16, current + delta))
   dev.temperature = newTemp
   try {
-    await $fetch(`${apiBase}/devices/${dev.id}`, {
+    await apiFetch(`/devices/${dev.id}`, {
       method: 'PATCH',
       body: { temperature: newTemp }
     })
@@ -316,7 +314,7 @@ const triggerScene = async (scene) => {
   activatingScene.value = true
   activeSceneId.value = scene.id
   try {
-    await $fetch(`${apiBase}/scenes/${scene.id}/activate`, {
+    await apiFetch(`/scenes/${scene.id}/activate`, {
       method: 'POST'
     })
     await fetchDevices()

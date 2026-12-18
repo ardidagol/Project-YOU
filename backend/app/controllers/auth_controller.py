@@ -4,29 +4,186 @@ Authentication Controller (AuthController)
 Mengatur endpoint API untuk Registrasi, Login, dan Profil Pengguna saat ini.
 """
 
+import base64
+import io
 import os
 import secrets
 import smtplib
 import threading
 import time
 from email.message import EmailMessage
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr
 from typing import Optional, Dict, Any
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from app.config import settings
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, security_scheme
+from app.core.security import decode_access_token
+from app.dal.schedule_dal import ActivityLogDAL
 from app.services.auth_service import AuthService
 from app.services.rbac_service import RBACService
 from app.models.entities import User
 
 router = APIRouter(prefix="/auth", tags=["Autentikasi"])
 
+# Penyimpanan CAPTCHA sekali pakai (TTL 5 menit) & pelacak brute-force per IP/username
+_CAPTCHA_STORE: Dict[str, Dict[str, Any]] = {}
+_CAPTCHA_LOCK = threading.Lock()
+_CAPTCHA_CHARSET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+_LOGIN_FAILURES: Dict[str, Dict[str, Any]] = {}
+_LOGIN_LOCK = threading.Lock()
+
+_FORGOT_RATE: Dict[str, list] = {}
+_FORGOT_LOCK = threading.Lock()
+
+
+def _get_client_ip(request: Optional[Request]) -> str:
+    if not request:
+        return "local"
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if fwd:
+        return fwd
+    return request.client.host if request.client else "unknown"
+
+
+def _create_captcha_challenge() -> Dict[str, Any]:
+    """Menghasilkan kode CAPTCHA acak + gambar PNG noise terdistorsi (base64)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    code = "".join(secrets.choice(_CAPTCHA_CHARSET) for _ in range(5))
+    cid = secrets.token_urlsafe(16)
+    now = time.time()
+
+    with _CAPTCHA_LOCK:
+        expired = [k for k, v in _CAPTCHA_STORE.items() if now > v["expires_at"]]
+        for k in expired:
+            _CAPTCHA_STORE.pop(k, None)
+        if len(_CAPTCHA_STORE) > 2000:
+            _CAPTCHA_STORE.clear()
+        _CAPTCHA_STORE[cid] = {"code": code, "expires_at": now + 300}
+
+    width, height = 180, 56
+    img = Image.new("RGB", (width, height), (241, 245, 249))
+    draw = ImageDraw.Draw(img)
+
+    # Garis pengganggu acak agar tidak mudah dibaca OCR sederhana
+    for _ in range(7):
+        x1, y1 = secrets.randbelow(width), secrets.randbelow(height)
+        x2, y2 = secrets.randbelow(width), secrets.randbelow(height)
+        col = (100 + secrets.randbelow(100), 116 + secrets.randbelow(90), 139 + secrets.randbelow(80))
+        draw.line([(x1, y1), (x2, y2)], fill=col, width=1 + secrets.randbelow(2))
+
+    # Titik noise
+    for _ in range(140):
+        px, py = secrets.randbelow(width), secrets.randbelow(height)
+        col = (120 + secrets.randbelow(100), 130 + secrets.randbelow(100), 150 + secrets.randbelow(90))
+        draw.point((px, py), fill=col)
+
+    try:
+        font = ImageFont.load_default(size=26)
+    except TypeError:
+        font = ImageFont.load_default()
+
+    palette = [(15, 23, 42), (185, 28, 28), (21, 128, 61), (29, 78, 216), (126, 34, 206)]
+    for idx, ch in enumerate(code):
+        ch_img = Image.new("RGBA", (34, 42), (255, 255, 255, 0))
+        ch_draw = ImageDraw.Draw(ch_img)
+        ch_draw.text((4, 4), ch, font=font, fill=palette[idx % len(palette)])
+        angle = secrets.randbelow(36) - 18
+        rotated = ch_img.rotate(angle, expand=True, fillcolor=(255, 255, 255, 0))
+        x_pos = 14 + idx * 31 + secrets.randbelow(4)
+        y_pos = 6 + secrets.randbelow(10)
+        img.paste(rotated, (x_pos, y_pos), rotated)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return {
+        "captcha_id": cid,
+        "image": f"data:image/png;base64,{b64}",
+        "expires_in": 300,
+    }
+
+
+def _verify_and_consume_captcha(captcha_id: str, captcha_code: str) -> bool:
+    """Memvalidasi CAPTCHA secara single-use (langsung hangus setelah 1x percobaan)."""
+    cid = (captcha_id or "").strip()
+    guess = (captcha_code or "").strip().upper()
+    if not cid or not guess:
+        return False
+    with _CAPTCHA_LOCK:
+        entry = _CAPTCHA_STORE.pop(cid, None)
+    if not entry or time.time() > entry["expires_at"]:
+        return False
+    return secrets.compare_digest(entry["code"], guess)
+
+
+def _check_login_rate_limit(client_ip: str, username: str) -> None:
+    now = time.time()
+    user_key = f"{client_ip}:{(username or '').strip().lower()}"
+    ip_key = f"ip:{client_ip}"
+    with _LOGIN_LOCK:
+        for key in (user_key, ip_key):
+            rec = _LOGIN_FAILURES.get(key)
+            if rec and rec.get("locked_until", 0) > now:
+                rem_mins = max(1, int((rec["locked_until"] - now + 59) // 60))
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Terlalu banyak percobaan gagal. Akses login dikunci sementara selama {rem_mins} menit."
+                )
+
+
+def _record_login_failure(client_ip: str, username: str, db: Optional[Session] = None) -> int:
+    now = time.time()
+    max_attempts = max(3, int(settings.LOGIN_MAX_ATTEMPTS))
+    lock_secs = max(60, int(settings.LOGIN_LOCKOUT_MINUTES) * 60)
+    user_key = f"{client_ip}:{(username or '').strip().lower()}"
+    ip_key = f"ip:{client_ip}"
+    attempts = 0
+    locked_now = False
+
+    with _LOGIN_LOCK:
+        for key, limit in ((user_key, max_attempts), (ip_key, max_attempts * 3)):
+            rec = _LOGIN_FAILURES.get(key)
+            if not rec or (now - rec.get("first_at", now)) > lock_secs:
+                rec = {"count": 0, "first_at": now, "locked_until": 0}
+            rec["count"] += 1
+            if rec["count"] >= limit:
+                rec["locked_until"] = now + lock_secs
+                if key == user_key:
+                    locked_now = True
+            _LOGIN_FAILURES[key] = rec
+            if key == user_key:
+                attempts = rec["count"]
+
+    if db is not None:
+        try:
+            ActivityLogDAL(db).create_log(
+                log_type="auth_failed",
+                message=f"Percobaan login gagal untuk '{username}' dari IP {client_ip} ({attempts}/{max_attempts})."
+                + (" Akun dikunci sementara!" if locked_now else ""),
+                meta={"ip": client_ip, "username": username, "attempts": attempts, "locked": locked_now},
+            )
+        except Exception:
+            pass
+    return attempts
+
+
+def _clear_login_failure(client_ip: str, username: str) -> None:
+    user_key = f"{client_ip}:{(username or '').strip().lower()}"
+    with _LOGIN_LOCK:
+        _LOGIN_FAILURES.pop(user_key, None)
+
+
 # Skema Request Body (Pydantic DTO)
 class LoginRequest(BaseModel):
     username: str
     password: str
+    captcha_id: str
+    captcha_code: str
 
 class RegisterRequest(BaseModel):
     username: str
@@ -34,27 +191,78 @@ class RegisterRequest(BaseModel):
     password: str
     full_name: Optional[str] = None
 
+
+@router.get("/captcha", summary="Buat Gambar CAPTCHA Login")
+def get_captcha():
+    """Menghasilkan CAPTCHA gambar acak sekali pakai untuk melindungi form login & reset password."""
+    return _create_captcha_challenge()
+
+
 @router.post("/login", summary="Login Pengguna & Dapatkan Token JWT")
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     """
-    Endpoint Login:
-    Memverifikasi username & password, lalu mengembalikan token JWT.
+    Endpoint Login yang dilindungi Brute-Force Lockout, CAPTCHA server-side,
+    serta pelacakan sesi aktif AuthSession untuk batas waktu idle.
     """
+    client_ip = _get_client_ip(request)
+    _check_login_rate_limit(client_ip, payload.username)
+
+    if not _verify_and_consume_captcha(payload.captcha_id, payload.captcha_code):
+        _record_login_failure(client_ip, payload.username, db=db)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Kode CAPTCHA salah atau kedaluwarsa. Silakan masukkan kode yang baru."
+        )
+
     auth_service = AuthService(db)
     user = auth_service.authenticate_user(payload.username, payload.password)
     if not user:
+        attempts = _record_login_failure(client_ip, payload.username, db=db)
+        max_att = max(3, int(settings.LOGIN_MAX_ATTEMPTS))
+        rem = max(0, max_att - attempts)
+        hint = f" (Sisa {rem} percobaan sebelum dikunci)" if rem > 0 else " (Akses dikunci sementara)"
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Username atau password salah!"
+            detail=f"Username atau password salah!{hint}"
         )
-    return auth_service.create_token_for_user(user)
+
+    _clear_login_failure(client_ip, payload.username)
+    token_data = auth_service.create_token_for_user(user, ip_address=client_ip)
+    try:
+        ActivityLogDAL(db).create_log(
+            log_type="auth_login",
+            message=f"User @{user.username} berhasil login dari IP {client_ip}.",
+            user_id=user.id,
+            meta={"ip": client_ip},
+        )
+    except Exception:
+        pass
+    return token_data
+
+
+@router.post("/logout", summary="Keluar & Cabut Sesi JWT Aktif")
+def logout(
+    credentials=Depends(security_scheme),
+    db: Session = Depends(get_db)
+):
+    """Mencabut AuthSession di server agar token tidak bisa dipakai lagi."""
+    if credentials and credentials.credentials:
+        payload = decode_access_token(credentials.credentials)
+        if payload and payload.get("jti"):
+            AuthService(db).revoke_session(payload.get("jti"))
+    return {"success": True, "message": "Sesi berhasil diakhiri."}
+
 
 @router.post("/register", summary="Registrasi Pengguna Baru")
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     """
-    Endpoint Registrasi:
-    Membuat akun pengguna baru dengan role default OPERATOR.
+    Endpoint Registrasi: Dinonaktifkan secara default demi keamanan (hanya Admin lewat RBAC).
     """
+    if not settings.ALLOW_PUBLIC_REGISTER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Registrasi publik dinonaktifkan demi keamanan. Hubungi Administrator untuk pembuatan akun."
+        )
     rbac_service = RBACService(db)
     try:
         user = rbac_service.create_user(
@@ -63,7 +271,6 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             password=payload.password,
             full_name=payload.full_name
         )
-        auth_service = AuthService(db)
         return {
             "message": "Registrasi berhasil!",
             "user": {
@@ -83,6 +290,8 @@ class ChangePasswordRequest(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     identifier: str
+    captcha_id: Optional[str] = None
+    captcha_code: Optional[str] = None
 
 class ResetPasswordWithCodeRequest(BaseModel):
     identifier: str
@@ -132,8 +341,27 @@ def _send_reset_email_if_configured(to_email: str, username: str, code: str) -> 
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     """
     Membuat kode verifikasi 6 digit (berlaku 15 menit) untuk reset password.
-    Dikirim via email jika SMTP dikonfigurasi, dan dicetak ke log server Docker.
+    Dilengkapi rate limiting (maks 3x/15 menit) dan validasi CAPTCHA jika dikirim.
     """
+    ident_key = (payload.identifier or "").strip().lower()
+    now = time.time()
+    with _FORGOT_LOCK:
+        hist = [ts for ts in _FORGOT_RATE.get(ident_key, []) if (now - ts) < 900]
+        if len(hist) >= 3:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Terlalu banyak permintaan reset password. Coba lagi dalam 15 menit."
+            )
+        hist.append(now)
+        _FORGOT_RATE[ident_key] = hist
+
+    if payload.captcha_id is not None:
+        if not _verify_and_consume_captcha(payload.captcha_id, payload.captcha_code or ""):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Kode CAPTCHA tidak valid atau kedaluwarsa."
+            )
+
     user = _find_user_by_identifier(db, payload.identifier)
     email_sent = False
     if user and user.is_active:
@@ -192,6 +420,10 @@ def reset_password_with_code(payload: ResetPasswordWithCodeRequest, db: Session 
 
     user.hashed_password = hash_password(payload.new_password.strip())
     db.commit()
+    try:
+        AuthService(db).revoke_all_user_sessions(user.id)
+    except Exception:
+        pass
     return {"message": f"Password untuk akun '{user.username}' berhasil direset! Silakan login dengan password baru."}
 
 @router.post("/change-password", summary="Ubah Password Akun Sendiri")
@@ -222,13 +454,17 @@ def change_password(
         )
     current_user.hashed_password = hash_password(payload.new_password)
     db.commit()
+    try:
+        AuthService(db).revoke_all_user_sessions(current_user.id)
+    except Exception:
+        pass
     return {"message": "Password akun Anda berhasil diperbarui!"}
 
 @router.get("/me", summary="Ambil Profil Pengguna Saat Ini")
 def get_me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """
     Endpoint Profil:
-    Mengambil data user yang sedang login beserta daftar roles dan hak aksesnya.
+    Mengambil data user yang sedang login beserta daftar roles, hak akses, dan batas idle sesi.
     """
     auth_service = AuthService(db)
     permissions = auth_service.get_user_permissions(current_user)
@@ -240,5 +476,6 @@ def get_me(current_user: User = Depends(get_current_user), db: Session = Depends
         "email": current_user.email,
         "full_name": current_user.full_name,
         "roles": roles,
-        "permissions": permissions
+        "permissions": permissions,
+        "idle_timeout_minutes": settings.SESSION_IDLE_TIMEOUT_MINUTES,
     }

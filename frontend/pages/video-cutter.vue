@@ -284,7 +284,7 @@
                   </div>
                   <div class="clip-btn-actions">
                     <a 
-                      :href="`${apiBase}/clips/${clip.id}/download`" 
+                      :href="`${apiBase}/clips/${clip.id}/download?token=${encodeURIComponent(token || '')}`" 
                       class="btn-clip-action download"
                       download
                     >
@@ -404,9 +404,8 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 
 const { showSuccess, showError, showWarning, showConfirm } = useAlertPopup()
-
-const config = useRuntimeConfig()
-const apiBase = config.public.apiBase || 'http://localhost:8000/api'
+const { apiFetch, apiBase } = useApi()
+const { token } = useAuth()
 
 // Tab & UI state
 const activeTab = ref('auto')
@@ -467,7 +466,7 @@ const submitAutoClipJob = async () => {
     formData.append('target_count', targetCount.value)
     formData.append('mode', clipMode.value)
 
-    await $fetch(`${apiBase}/clips/jobs`, {
+    await apiFetch('/clips/jobs', {
       method: 'POST',
       body: formData
     })
@@ -486,7 +485,7 @@ const submitAutoClipJob = async () => {
 const fetchJobs = async () => {
   isRefreshing.value = true
   try {
-    const res = await $fetch(`${apiBase}/clips/jobs`)
+    const res = await apiFetch('/clips/jobs')
     jobs.value = res || []
   } catch (err) {
     console.error('Gagal mengambil daftar jobs:', err)
@@ -506,7 +505,7 @@ const deleteJob = async (jobId) => {
   if (!confirmed) return
 
   try {
-    await $fetch(`${apiBase}/clips/jobs/${jobId}`, {
+    await apiFetch(`/clips/jobs/${jobId}`, {
       method: 'DELETE'
     })
     await fetchJobs()
@@ -526,7 +525,7 @@ const uploadClipDirectly = async (clip) => {
   if (!confirmed) return
 
   try {
-    const res = await $fetch(`${apiBase}/clips/${clip.id}/upload-youtube`, {
+    const res = await apiFetch(`/clips/${clip.id}/upload-youtube`, {
       method: 'POST',
       body: {
         title: clip.label || clip.file_name,

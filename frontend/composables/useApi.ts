@@ -1,8 +1,23 @@
 export const useApi = () => {
   const config = useRuntimeConfig()
-  const { token, logout } = useAuth()
+  const { token, logout, touchActivity, checkIdleExpired } = useAuth()
 
   const apiFetch = async <T = any>(endpoint: string, options: any = {}): Promise<T> => {
+    const normalizedPath = endpoint.startsWith('/') ? endpoint : '/' + endpoint
+    const isPublicAuthFlow =
+      normalizedPath.startsWith('/auth/login') ||
+      normalizedPath.startsWith('/auth/captcha') ||
+      normalizedPath.startsWith('/auth/forgot-password') ||
+      normalizedPath.startsWith('/auth/reset-password')
+
+    if (!isPublicAuthFlow && token.value) {
+      if (checkIdleExpired()) {
+        logout('idle')
+        throw new Error('Sesi berakhir karena tidak aktif.')
+      }
+      touchActivity()
+    }
+
     const headers: Record<string, string> = {
       ...(options.headers || {})
     }
@@ -16,7 +31,7 @@ export const useApi = () => {
       headers['Content-Type'] = 'application/json'
     }
 
-    const fullUrl = `${config.public.apiBase}${endpoint.startsWith('/') ? endpoint : '/' + endpoint}`
+    const fullUrl = `${config.public.apiBase}${normalizedPath}`
 
     try {
       const response = await $fetch<T>(fullUrl, {
@@ -25,9 +40,11 @@ export const useApi = () => {
       })
       return response
     } catch (error: any) {
-      if (error?.status === 401) {
-        // Token kedaluwarsa atau tidak valid
-        logout()
+      const statusCode = error?.status ?? error?.response?.status
+      if (statusCode === 401 && !isPublicAuthFlow) {
+        const detail = String(error?.data?.detail || '').toLowerCase()
+        const reason = detail.includes('tidak aktif') ? 'idle' : 'expired'
+        logout(reason)
       }
       throw error
     }

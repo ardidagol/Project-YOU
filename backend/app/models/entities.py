@@ -280,3 +280,17 @@ class ClipItem(Base):
 
     job = relationship('ClipJob', back_populates='clip_items')
 
+
+class AuthSession(Base):
+    """Pelacakan sesi login aktif di server untuk batas waktu idle & pencabutan token."""
+    __tablename__ = 'auth_sessions'
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String(64), unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    ip_address = Column(String(64), nullable=True)
+    last_activity_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    revoked = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+

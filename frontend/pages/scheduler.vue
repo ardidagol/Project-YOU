@@ -66,14 +66,24 @@
             <div class="sch-time-badge">
               <i class="ti ti-clock"></i> {{ sch.cron || '18:00' }}
             </div>
-            <label class="switch">
-              <input 
-                type="checkbox" 
-                :checked="sch.enabled" 
-                @change="toggleSchedule(sch)"
-              />
-              <span class="slider round"></span>
-            </label>
+            <div class="sch-header-actions">
+              <label class="switch" title="Aktifkan / Nonaktifkan Jadwal">
+                <input 
+                  type="checkbox" 
+                  :checked="sch.enabled" 
+                  @change="toggleSchedule(sch)"
+                />
+                <span class="slider round"></span>
+              </label>
+              <button
+                type="button"
+                class="btn-delete-icon"
+                title="Hapus Jadwal"
+                @click="deleteSchedule(sch.id)"
+              >
+                <i class="ti ti-trash"></i>
+              </button>
+            </div>
           </div>
 
           <div class="sch-body">
@@ -134,9 +144,6 @@
               <i class="ti ti-brand-youtube text-danger"></i>
               <span>Studio</span>
             </NuxtLink>
-            <button class="btn btn-xs btn-ghost text-danger ml-auto" @click="deleteSchedule(sch.id)">
-              <i class="ti ti-trash"></i>
-            </button>
           </div>
         </div>
       </div>
