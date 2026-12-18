@@ -249,23 +249,30 @@
           </div>
 
           <!-- Row 4: Tema/Niche, Kategori, Mode Judul AI, Format Judul, Deskripsi, Tags & Custom Token -->
-          <div class="scheduler-option-box">
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;">
+          <div class="scheduler-option-box" style="gap: 14px; padding: 16px 18px;">
+            <div style="border-bottom: 1px dashed #cbd5e1; padding-bottom: 8px;">
+              <div class="card-title-text" style="font-size: 0.875rem;">
+                <i class="ti ti-sparkles text-primary"></i> Pengaturan Tema, Kategori, Judul AI &amp; Metadata Template
+              </div>
+              <div class="card-sub-text">Atur topik konten, format judul, deskripsi, dan daftar tags khusus profil scheduler ini.</div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
               <div class="meta-field-group">
                 <label class="meta-field-label">Tema / Niche Konten</label>
-                <select v-model="form.niche" class="form-select" @change="onNicheChange">
+                <select v-model="form.niche" class="form-select" style="width: 100%; padding: 8px 10px;" @change="onNicheChange">
                   <option v-for="n in niches" :key="n.key" :value="n.key">{{ n.label }} ({{ n.sample_channels }})</option>
                 </select>
               </div>
               <div class="meta-field-group">
                 <label class="meta-field-label">Kategori Resmi YouTube</label>
-                <select v-model="form.category" class="form-select">
+                <select v-model="form.category" class="form-select" style="width: 100%; padding: 8px 10px;">
                   <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.label }} ({{ cat.id }})</option>
                 </select>
               </div>
               <div class="meta-field-group">
                 <label class="meta-field-label">Racik Judul Menarik Otomatis</label>
-                <select v-model="form.ai_title_mode" class="form-select">
+                <select v-model="form.ai_title_mode" class="form-select" style="width: 100%; padding: 8px 10px;">
                   <option value="hybrid">✨ Hybrid (Gemini AI + Smart Lokal)</option>
                   <option value="local">⚡ Smart Rule Lokal Saja</option>
                   <option value="gemini">🤖 Gemini AI Utama</option>
@@ -274,26 +281,42 @@
               </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;">
               <div class="meta-field-group">
                 <label class="meta-field-label">Format Judul (<code>{filename}</code> / <code>{smart_title}</code>)</label>
-                <input type="text" v-model="form.title_format" class="meta-text-input" placeholder="{filename}" />
+                <input type="text" v-model="form.title_format" class="meta-text-input" style="width: 100%;" placeholder="{filename}" />
               </div>
               <div class="meta-field-group">
                 <label class="meta-field-label">Refresh Token Channel Khusus (Opsional)</label>
-                <input type="text" v-model="form.refresh_token" placeholder="Kosongkan untuk pakai OAuth Global" class="meta-text-input font-mono" />
+                <input type="text" v-model="form.refresh_token" placeholder="Kosongkan untuk pakai OAuth Global" class="meta-text-input font-mono" style="width: 100%;" />
               </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px;">
-              <div class="meta-field-group">
-                <label class="meta-field-label">Deskripsi Template</label>
-                <textarea v-model="form.description" rows="2" class="meta-textarea" placeholder="Kosongkan agar otomatis diracik sesuai tema..."></textarea>
+            <div class="meta-field-group">
+              <label class="meta-field-label">Deskripsi Template</label>
+              <textarea
+                v-model="form.description"
+                rows="5"
+                class="meta-textarea"
+                style="width: 100%; min-height: 125px; padding: 10px 12px; font-size: 13px; line-height: 1.5; resize: vertical;"
+                placeholder="Kosongkan agar otomatis diracik sesuai tema, atau isi template deskripsi dengan {filename} dan {date}..."
+              ></textarea>
+            </div>
+
+            <div class="meta-field-group">
+              <div class="field-label-line" style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <label class="meta-field-label" style="margin: 0;">Tags Video (Pisahkan dengan koma)</label>
+                <button type="button" class="btn-change-template-link" style="font-size: 12px;" @click="onNicheChange">
+                  <i class="ti ti-tags"></i> Isi Tag Sesuai Tema/Kategori
+                </button>
               </div>
-              <div class="meta-field-group">
-                <label class="meta-field-label">Tags Video (Pisahkan koma)</label>
-                <textarea v-model="form.tags" rows="2" class="meta-textarea" placeholder="tag1, tag2, tag3..."></textarea>
-              </div>
+              <textarea
+                v-model="form.tags"
+                rows="3"
+                class="meta-textarea"
+                style="width: 100%; min-height: 88px; padding: 10px 12px; font-size: 13px; line-height: 1.5; resize: vertical;"
+                placeholder="tag1, tag2, tag3..."
+              ></textarea>
             </div>
           </div>
 

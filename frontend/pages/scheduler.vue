@@ -93,7 +93,7 @@
 
             <div
               v-if="sch.type === 'youtube' && sch.action_payload"
-              style="margin-top: 8px; font-size: 11.5px; color: var(--text-gray); background: rgba(59,157,130,0.06); padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-color);"
+              style="margin-top: 10px; font-size: 12px; color: var(--text-gray); background: rgba(59,157,130,0.06); padding: 9px 11px; border-radius: 9px; border: 1px solid rgba(59,157,130,0.22); line-height: 1.5; word-break: break-word;"
             >
               <div><b>Folder:</b> {{ sch.action_payload.folder || '-' }}</div>
               <div>
@@ -114,7 +114,7 @@
             >
               <i class="ti ti-loader-2 spin-anim" v-if="runningScheduleId === sch.id"></i>
               <i class="ti ti-player-play" v-else></i>
-              {{ runningScheduleId === sch.id ? 'Mengeksekusi...' : 'Jalankan Sekarang' }}
+              <span>{{ runningScheduleId === sch.id ? 'Jalan...' : (sch.type === 'youtube' ? 'Jalankan' : 'Jalankan Sekarang') }}</span>
             </button>
             <button
               v-if="sch.type === 'youtube'"
@@ -122,7 +122,8 @@
               class="btn btn-xs btn-outline"
               @click="openEditYouTubeSchedule(sch)"
             >
-              <i class="ti ti-settings"></i> Edit Setup
+              <i class="ti ti-settings"></i>
+              <span>Edit Setup</span>
             </button>
             <NuxtLink
               v-if="sch.type === 'youtube'"
@@ -130,7 +131,8 @@
               class="btn btn-xs btn-outline"
               style="text-decoration: none;"
             >
-              <i class="ti ti-brand-youtube text-danger"></i> Studio
+              <i class="ti ti-brand-youtube text-danger"></i>
+              <span>Studio</span>
             </NuxtLink>
             <button class="btn btn-xs btn-ghost text-danger ml-auto" @click="deleteSchedule(sch.id)">
               <i class="ti ti-trash"></i>
