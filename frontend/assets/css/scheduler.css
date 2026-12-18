@@ -377,5 +377,8 @@
   border-radius: 50%;
 }
 
+.sch-header-actions .switch input:checked + .slider,
 input:checked + .slider { background-color: var(--primary, #3b9d82); }
+.sch-header-actions .switch input:checked + .slider:before,
 input:checked + .slider:before { transform: translateX(22px); }
+.sch-header-actions .switch input:disabled + .slider { opacity: 0.6; cursor: wait; }

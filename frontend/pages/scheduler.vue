@@ -67,11 +67,16 @@
               <i class="ti ti-clock"></i> {{ sch.cron || '18:00' }}
             </div>
             <div class="sch-header-actions">
-              <label class="switch" title="Aktifkan / Nonaktifkan Jadwal">
-                <input 
-                  type="checkbox" 
-                  :checked="sch.enabled" 
-                  @change="toggleSchedule(sch)"
+              <label
+                v-if="sch.type !== 'youtube'"
+                class="switch"
+                :title="sch.enabled ? 'Nonaktifkan Jadwal' : 'Aktifkan Jadwal'"
+              >
+                <input
+                  type="checkbox"
+                  :checked="Boolean(sch.enabled)"
+                  :disabled="togglingScheduleId === sch.id"
+                  @change="toggleSchedule(sch, $event)"
                 />
                 <span class="slider round"></span>
               </label>
@@ -235,6 +240,7 @@ const youtubeCategories = ref([])
 const youtubeNiches = ref([])
 const isSaving = ref(false)
 const runningScheduleId = ref(null)
+const togglingScheduleId = ref(null)
 
 const fetchYoutubeCategories = async () => {
   try {
@@ -287,19 +293,28 @@ const fetchSchedules = async () => {
   }
 }
 
-const toggleSchedule = async (sch) => {
-  const newState = !sch.enabled
+const toggleSchedule = async (sch, event) => {
+  const previousState = Boolean(sch.enabled)
+  const newState = event?.target ? Boolean(event.target.checked) : !previousState
   sch.enabled = newState
+  togglingScheduleId.value = sch.id
   try {
-    await apiFetch(`/schedules/${sch.id}`, {
-      method: 'PUT',
+    const res = await apiFetch(`/schedules/${sch.id}`, {
+      method: 'PATCH',
       body: {
         enabled: newState
       }
     })
+    sch.enabled = res?.enabled !== undefined ? Boolean(res.enabled) : newState
   } catch (err) {
-    sch.enabled = !newState
+    sch.enabled = previousState
+    if (event?.target) {
+      event.target.checked = previousState
+    }
     console.error('Gagal toggle jadwal:', err)
+    showError('Gagal mengubah status jadwal: ' + (err?.data?.detail || err.message), 'Gagal Toggle')
+  } finally {
+    togglingScheduleId.value = null
   }
 }
 

@@ -77,6 +77,18 @@ class ScheduleCreateUpdateRequest(BaseModel):
     action_payload: Optional[Dict[str, Any]] = {}
     enabled: Optional[bool] = True
 
+class SchedulePatchRequest(BaseModel):
+    title: Optional[str] = None
+    type: Optional[str] = None
+    description: Optional[str] = None
+    cron: Optional[str] = None
+    scheduled_at: Optional[str] = None
+    recurrence: Optional[str] = None
+    days: Optional[List[str]] = None
+    action_type: Optional[str] = None
+    action_payload: Optional[Dict[str, Any]] = None
+    enabled: Optional[bool] = None
+
 # ── 1. SMART DEVICES ─────────────────────────────────────────────
 
 @router.get("/devices", summary="Ambil Daftar Perangkat Smart Home")
@@ -264,8 +276,7 @@ def create_schedule(payload: ScheduleCreateUpdateRequest, db: Session = Depends(
     sc = dal.create(data)
     return {"id": sc.id, **data}
 
-@router.put("/schedules/{schedule_id}", summary="Perbarui Jadwal")
-def update_schedule(schedule_id: int, payload: ScheduleCreateUpdateRequest, db: Session = Depends(get_db)):
+def _apply_schedule_update(schedule_id: int, payload: SchedulePatchRequest, db: Session) -> Dict[str, Any]:
     dal = ScheduleDAL(db)
     existing = dal.get_by_id(schedule_id)
     if not existing:
@@ -280,8 +291,16 @@ def update_schedule(schedule_id: int, payload: ScheduleCreateUpdateRequest, db: 
             **data["action_payload"],
             "refresh_token": existing.action_payload.get("refresh_token", "")
         }
-    dal.update(schedule_id, data)
-    return {"success": True, "id": schedule_id}
+    updated = dal.update(schedule_id, data)
+    return {"success": True, "id": schedule_id, "enabled": bool(updated.enabled) if updated else False}
+
+@router.put("/schedules/{schedule_id}", summary="Perbarui Jadwal")
+def update_schedule(schedule_id: int, payload: SchedulePatchRequest, db: Session = Depends(get_db)):
+    return _apply_schedule_update(schedule_id, payload, db)
+
+@router.patch("/schedules/{schedule_id}", summary="Perbarui Sebagian / Toggle Jadwal")
+def patch_schedule(schedule_id: int, payload: SchedulePatchRequest, db: Session = Depends(get_db)):
+    return _apply_schedule_update(schedule_id, payload, db)
 
 @router.delete("/schedules/{schedule_id}", summary="Hapus Jadwal")
 def delete_schedule(schedule_id: int, db: Session = Depends(get_db)):
