@@ -923,193 +923,118 @@
           </div>
         </div>
 
-        <!-- Daily Limit Section (Input Sendiri Maksimal 10 Kali/Hari) -->
-        <div class="daily-limit-section" style="margin-top: 16px;">
-          <div>
-            <div class="card-title-text" style="font-size: 0.8125rem;">
-              Batas Maksimal Upload Per Hari (Input 1 - 10 Kali / Hari):
+        <!-- 2x2 Options Grid: Kuota Harian, Visibilitas, Thumbnail, & Auto-Hapus File -->
+        <div class="scheduler-options-grid">
+          <!-- Box 1: Kuota Harian (1-10 Kali/Hari) -->
+          <div class="scheduler-option-box">
+            <div>
+              <div class="card-title-text" style="font-size: 0.85rem;">
+                Batas Maksimal Upload Per Hari (Input 1 - 10 Kali / Hari):
+              </div>
+              <div class="card-sub-text" style="margin-top: 2px;">
+                Tentukan sendiri berapa kali sehari server boleh upload otomatis (maksimal 10 kali/hari) atau pilih Tanpa Batas.
+              </div>
             </div>
-            <div class="card-sub-text" style="margin-top: 2px;">
-              Tentukan sendiri berapa kali sehari server boleh upload otomatis (maksimal 10 kali/hari) atau pilih Tanpa Batas.
+            <div class="limit-pills-row">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <input
+                  type="number"
+                  v-model.number="customDailyLimit"
+                  min="1"
+                  max="10"
+                  class="meta-text-input"
+                  style="width: 72px; padding: 6px 10px; text-align: center; font-weight: 700;"
+                  @input="applyCustomDailyLimit"
+                />
+                <span style="font-size: 12px; font-weight: 600;">x/Hari</span>
+              </div>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': dailyLimit === '1' }" @click="selectDailyLimitPreset('1')">1x</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': dailyLimit === '2' }" @click="selectDailyLimitPreset('2')">2x</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': dailyLimit === '5' }" @click="selectDailyLimitPreset('5')">5x</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': dailyLimit === '10' }" @click="selectDailyLimitPreset('10')">10x</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': dailyLimit === 'unlimited' }" @click="selectDailyLimitPreset('unlimited')">Tanpa Batas</button>
             </div>
           </div>
-          <div class="limit-pills-row" style="flex-wrap: wrap; align-items: center;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <input
-                type="number"
-                v-model.number="customDailyLimit"
-                min="1"
-                max="10"
-                class="meta-text-input"
-                style="width: 78px; padding: 6px 10px; text-align: center; font-weight: 700;"
-                @input="applyCustomDailyLimit"
-              />
-              <span style="font-size: 12px; font-weight: 600;">x / Hari (Maks 10)</span>
-            </div>
-            <button 
-              type="button" 
-              class="limit-pill-btn" 
-              :class="{ 'is-active': dailyLimit === '1' }"
-              @click="selectDailyLimitPreset('1')"
-            >
-              1x
-            </button>
-            <button 
-              type="button" 
-              class="limit-pill-btn" 
-              :class="{ 'is-active': dailyLimit === '2' }"
-              @click="selectDailyLimitPreset('2')"
-            >
-              2x
-            </button>
-            <button 
-              type="button" 
-              class="limit-pill-btn" 
-              :class="{ 'is-active': dailyLimit === '5' }"
-              @click="selectDailyLimitPreset('5')"
-            >
-              5x
-            </button>
-            <button 
-              type="button" 
-              class="limit-pill-btn" 
-              :class="{ 'is-active': dailyLimit === '10' }"
-              @click="selectDailyLimitPreset('10')"
-            >
-              10x
-            </button>
-            <button 
-              type="button" 
-              class="limit-pill-btn" 
-              :class="{ 'is-active': dailyLimit === 'unlimited' }"
-              @click="selectDailyLimitPreset('unlimited')"
-            >
-              Tanpa Batas
-            </button>
-          </div>
-        </div>
 
-        <!-- Visibilitas Upload Scheduler (Public / Unlisted / Private) -->
-        <div class="daily-limit-section" style="margin-top: 12px;">
-          <div>
-            <div class="card-title-text" style="font-size: 0.8125rem; display: flex; align-items: center; gap: 6px;">
-              <i class="ti ti-eye text-primary"></i>
-              <span>Visibilitas Video Saat Auto-Upload Scheduler</span>
+          <!-- Box 2: Visibilitas Upload Scheduler -->
+          <div class="scheduler-option-box">
+            <div>
+              <div class="card-title-row">
+                <i class="ti ti-eye text-primary"></i>
+                <span class="card-title-text" style="font-size: 0.85rem;">Visibilitas Video Saat Auto-Upload Scheduler</span>
+              </div>
+              <div class="card-sub-text" style="margin-top: 2px;">
+                Tentukan apakah video yang dinaikkan otomatis oleh Scheduler berstatus <b>Public</b>, <b>Unlisted</b>, atau <b>Private</b>.
+              </div>
             </div>
-            <div class="card-sub-text" style="margin-top: 2px;">
-              Tentukan apakah video yang dinaikkan otomatis oleh Scheduler berstatus <b>Public</b>, <b>Unlisted</b>, atau <b>Private</b>.
+            <div class="limit-pills-row">
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': schedulerPrivacy === 'public' }" @click="schedulerPrivacy = 'public'">🌐 Public (Publik)</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': schedulerPrivacy === 'unlisted' }" @click="schedulerPrivacy = 'unlisted'">🔗 Unlisted (Link Saja)</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': schedulerPrivacy === 'private' }" @click="schedulerPrivacy = 'private'">🔒 Private (Pribadi)</button>
             </div>
           </div>
-          <div class="limit-pills-row" style="flex-wrap: wrap; align-items: center;">
-            <button
-              type="button"
-              class="limit-pill-btn"
-              :class="{ 'is-active': schedulerPrivacy === 'public' }"
-              @click="schedulerPrivacy = 'public'"
-            >
-              🌐 Public (Publik)
-            </button>
-            <button
-              type="button"
-              class="limit-pill-btn"
-              :class="{ 'is-active': schedulerPrivacy === 'unlisted' }"
-              @click="schedulerPrivacy = 'unlisted'"
-            >
-              🔗 Unlisted (Link Saja)
-            </button>
-            <button
-              type="button"
-              class="limit-pill-btn"
-              :class="{ 'is-active': schedulerPrivacy === 'private' }"
-              @click="schedulerPrivacy = 'private'"
-            >
-              🔒 Private (Pribadi)
-            </button>
-          </div>
-        </div>
 
-        <!-- Pengaturan Thumbnail Otomatis Scheduler -->
-        <div class="daily-limit-section" style="margin-top: 12px;">
-          <div>
-            <div class="card-title-text" style="font-size: 0.8125rem; display: flex; align-items: center; gap: 6px;">
-              <i class="ti ti-photo text-primary"></i>
-              <span>Thumbnail Video Saat Auto-Upload Scheduler</span>
+          <!-- Box 3: Mode Thumbnail Otomatis -->
+          <div class="scheduler-option-box">
+            <div>
+              <div class="card-title-row">
+                <i class="ti ti-photo text-primary"></i>
+                <span class="card-title-text" style="font-size: 0.85rem;">Thumbnail Video Saat Auto-Upload Scheduler</span>
+              </div>
+              <div class="card-sub-text" style="margin-top: 2px;">
+                Jika ada file gambar bernama sama (misal <code>klip.jpg</code>), otomatis dipakai lebih dulu. Jika tidak, gunakan mode ini:
+              </div>
             </div>
-            <div class="card-sub-text" style="margin-top: 2px;">
-              Jika di folder ada file gambar bernama sama dengan video (misal <code>klip.jpg</code> untuk <code>klip.mp4</code>), otomatis dipakai lebih dulu. Jika tidak, gunakan mode ini:
+            <div class="limit-pills-row">
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': schedulerThumbnailMode === 'auto_frame' }" @click="schedulerThumbnailMode = 'auto_frame'">🎞️ Auto-Frame Video</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': schedulerThumbnailMode === 'custom_default' }" @click="schedulerThumbnailMode = 'custom_default'">🖼️ Thumbnail Default Server</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': schedulerThumbnailMode === 'none' }" @click="schedulerThumbnailMode = 'none'">⚪ Bawaan YouTube</button>
             </div>
           </div>
-          <div class="limit-pills-row" style="flex-wrap: wrap; align-items: center;">
-            <button
-              type="button"
-              class="limit-pill-btn"
-              :class="{ 'is-active': schedulerThumbnailMode === 'auto_frame' }"
-              @click="schedulerThumbnailMode = 'auto_frame'"
-            >
-              🎞️ Auto-Frame Video
-            </button>
-            <button
-              type="button"
-              class="limit-pill-btn"
-              :class="{ 'is-active': schedulerThumbnailMode === 'custom_default' }"
-              @click="schedulerThumbnailMode = 'custom_default'"
-            >
-              🖼️ Thumbnail Default Server
-            </button>
-            <button
-              type="button"
-              class="limit-pill-btn"
-              :class="{ 'is-active': schedulerThumbnailMode === 'none' }"
-              @click="schedulerThumbnailMode = 'none'"
-            >
-              ⚪ Bawaan YouTube
-            </button>
-          </div>
-        </div>
 
-        <!-- Auto-Hapus File Sudah Upload (>= N Hari) + Sapu Duplikat (Log DB Permanen) -->
-        <div class="daily-limit-section" style="margin-top: 12px; background: rgba(239, 68, 68, 0.04); border-color: rgba(239, 68, 68, 0.22);">
-          <div style="flex: 1; min-width: 240px;">
-            <div class="card-title-text" style="font-size: 0.8125rem; display: flex; align-items: center; gap: 6px;">
-              <i class="ti ti-trash-x text-danger"></i>
-              <span>Auto-Hapus File Sudah Upload &amp; Sapu Duplikat (Retensi Disk)</span>
+          <!-- Box 4: Auto-Hapus File Sudah Upload (>= N Hari) + Sapu Duplikat -->
+          <div class="scheduler-option-box is-danger-subtle">
+            <div>
+              <div class="card-title-row">
+                <i class="ti ti-trash-x text-danger"></i>
+                <span class="card-title-text" style="font-size: 0.85rem;">Auto-Hapus File Sudah Upload &amp; Sapu Duplikat (Retensi Disk)</span>
+              </div>
+              <div class="card-sub-text" style="margin-top: 2px;">
+                Hapus file disk setelah terupload N hari (default <b>7 hari</b>). Log <code>youtube_uploads</code> <b>permanen</b> agar file bernama sama tidak terupload 2x &amp; otomatis tersapu.
+              </div>
+              <div v-if="schedulerStatus.deleted_files_count > 0 || schedulerStatus.last_cleanup_at" class="field-hint" style="margin-top: 4px;">
+                Total tersapu: <b>{{ schedulerStatus.deleted_files_count || 0 }}</b> file
+                <span v-if="schedulerStatus.last_cleanup_at">&bull; Cleanup terakhir: {{ formatTime(schedulerStatus.last_cleanup_at) }}</span>
+              </div>
             </div>
-            <div class="card-sub-text" style="margin-top: 2px;">
-              Hapus file video asli dari disk setelah sukses terupload selama N hari (default <b>7 hari / 1 minggu</b>).
-              Log di database (<code>youtube_uploads</code>) <b>disimpan permanen</b> agar nama file yang sama tidak pernah terupload 2x dan otomatis tersapu bila dimasukkan ulang.
+            <div class="limit-pills-row">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <input
+                  type="number"
+                  v-model.number="autoDeleteDays"
+                  min="0"
+                  max="365"
+                  class="meta-text-input"
+                  style="width: 72px; padding: 6px 10px; text-align: center; font-weight: 700;"
+                />
+                <span style="font-size: 12px; font-weight: 600;">Hari (0=Off)</span>
+              </div>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 7 }" @click="autoDeleteDays = 7">7 Hari (1 Minggu)</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 14 }" @click="autoDeleteDays = 14">14 Hari</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 30 }" @click="autoDeleteDays = 30">30 Hari</button>
+              <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 0 }" @click="autoDeleteDays = 0">Nonaktif</button>
+              <button
+                type="button"
+                class="btn-hero-guide"
+                style="padding: 6px 12px; font-size: 12px; border-color: rgba(239,68,68,0.4); color: #dc2626;"
+                :disabled="isCleaningUpGlobal || autoDeleteDays <= 0"
+                @click="cleanupGlobalFilesNow"
+              >
+                <i class="ti ti-loader-2 spin-anim" v-if="isCleaningUpGlobal"></i>
+                <i class="ti ti-broom" v-else></i>
+                <span>{{ isCleaningUpGlobal ? 'Menyapu...' : 'Sapu File Lama' }}</span>
+              </button>
             </div>
-            <div v-if="schedulerStatus.deleted_files_count > 0 || schedulerStatus.last_cleanup_at" class="field-hint" style="margin-top: 4px;">
-              Total file tersapu: <b>{{ schedulerStatus.deleted_files_count || 0 }}</b> file
-              <span v-if="schedulerStatus.last_cleanup_at">&bull; Cleanup terakhir: {{ formatTime(schedulerStatus.last_cleanup_at) }}</span>
-            </div>
-          </div>
-          <div class="limit-pills-row" style="flex-wrap: wrap; align-items: center; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <input
-                type="number"
-                v-model.number="autoDeleteDays"
-                min="0"
-                max="365"
-                class="meta-text-input"
-                style="width: 78px; padding: 6px 10px; text-align: center; font-weight: 700;"
-              />
-              <span style="font-size: 12px; font-weight: 600;">Hari (0 = Off)</span>
-            </div>
-            <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 7 }" @click="autoDeleteDays = 7">7 Hari (1 Minggu)</button>
-            <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 14 }" @click="autoDeleteDays = 14">14 Hari</button>
-            <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 30 }" @click="autoDeleteDays = 30">30 Hari</button>
-            <button type="button" class="limit-pill-btn" :class="{ 'is-active': autoDeleteDays === 0 }" @click="autoDeleteDays = 0">Nonaktif</button>
-            <button
-              type="button"
-              class="btn-hero-guide"
-              style="padding: 6px 12px; font-size: 12px; border-color: rgba(239,68,68,0.4); color: #dc2626;"
-              :disabled="isCleaningUpGlobal || autoDeleteDays <= 0"
-              @click="cleanupGlobalFilesNow"
-            >
-              <i class="ti ti-loader-2 spin-anim" v-if="isCleaningUpGlobal"></i>
-              <i class="ti ti-broom" v-else></i>
-              <span>{{ isCleaningUpGlobal ? 'Menyapu...' : 'Sapu File Lama Sekarang' }}</span>
-            </button>
           </div>
         </div>
 
@@ -1144,120 +1069,119 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- MULTI-SCHEDULER YOUTUBE PROFILES (TERHUBUNG KE SMART SCHEDULER) -->
-        <div class="card-block-white" style="margin-top: 20px; border: 1px solid rgba(59, 157, 130, 0.25);">
-          <div class="card-top-row-spaced" style="flex-wrap: wrap; gap: 12px;">
-            <div>
-              <div class="card-title-flex">
-                <i class="ti ti-layers-intersect text-primary" style="font-size: 1.15rem;"></i>
-                <span class="card-title-text">Multi-Scheduler YouTube &amp; Sinkron Smart Scheduler ({{ ytProfiles.length }})</span>
-              </div>
-              <p class="card-sub-text">
-                Buat beberapa scheduler independen dengan folder berbeda, jam &amp; batas berbeda, template judul/deskripsi berbeda, token channel opsional, serta pembersihan file 7 hari otomatis. Semua profil otomatis muncul dan bisa dijalankan dari Smart Scheduler.
-              </p>
+      <!-- Card 3: MULTI-SCHEDULER YOUTUBE PROFILES (TERHUBUNG KE SMART SCHEDULER) -->
+      <div class="white-card">
+        <div class="card-header-between">
+          <div class="card-header-info">
+            <div class="card-title-row">
+              <i class="ti ti-layers-intersect text-danger text-lg"></i>
+              <span class="card-title-text">Multi-Scheduler YouTube &amp; Sinkron Smart Scheduler ({{ ytProfiles.length }})</span>
             </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <NuxtLink to="/scheduler" class="btn-hero-guide" style="padding: 8px 14px; font-size: 12px; text-decoration: none;">
-                <i class="ti ti-calendar-time"></i>
-                <span>Buka Smart Scheduler</span>
-              </NuxtLink>
-              <button type="button" class="btn-save-schedule-red" @click="openProfileModal(null)">
-                <i class="ti ti-plus"></i>
-                <span>Buat Profil Scheduler Baru</span>
-              </button>
-            </div>
+            <p class="card-sub-text">
+              Buat beberapa scheduler independen dengan folder berbeda, jam &amp; kuota berbeda, tema/kategori berbeda, serta pembersihan file 7 hari otomatis. Semua profil tersinkron 2 arah dengan Smart Scheduler.
+            </p>
           </div>
-
-          <div v-if="ytProfiles.length === 0" class="empty-state-text" style="margin-top: 14px; padding: 18px;">
-            Belum ada profil Multi-Scheduler. Klik <b>"+ Buat Profil Scheduler Baru"</b> jika ingin memantau lebih dari 1 folder / setup channel berbeda sekaligus.
+          <div class="card-header-action" style="flex-wrap: wrap;">
+            <NuxtLink to="/scheduler" class="btn-hero-guide" style="padding: 8px 14px; font-size: 12px; text-decoration: none;">
+              <i class="ti ti-calendar-time"></i>
+              <span>Buka Smart Scheduler</span>
+            </NuxtLink>
+            <button type="button" class="btn-save-schedule-red" @click="openProfileModal(null)">
+              <i class="ti ti-plus"></i>
+              <span>Buat Profil Scheduler Baru</span>
+            </button>
           </div>
+        </div>
 
-          <div v-else style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-top: 14px;">
-            <div
-              v-for="p in ytProfiles"
-              :key="p.id"
-              class="collapsible-card"
-              style="padding: 14px; display: flex; flex-direction: column; gap: 10px;"
-              :style="!p.enabled ? 'opacity: 0.72;' : ''"
-            >
-              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
-                <div>
-                  <div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 6px;">
-                    <span>{{ p.title }}</span>
-                    <span class="status-tag" :class="p.enabled ? 'tag-success' : 'tag-warning'" style="font-size: 10px; padding: 2px 7px;">
-                      {{ p.enabled ? 'AKTIF' : 'NONAKTIF' }}
-                    </span>
-                  </div>
-                  <div style="font-size: 12px; color: var(--text-gray); margin-top: 3px; word-break: break-all;">
-                    <i class="ti ti-folder"></i> {{ p.folder || 'Folder belum diatur' }}
-                  </div>
+        <div v-if="ytProfiles.length === 0" class="empty-state-text" style="padding: 20px;">
+          Belum ada profil Multi-Scheduler. Klik <b>"+ Buat Profil Scheduler Baru"</b> jika ingin memantau lebih dari 1 folder / setup channel berbeda sekaligus.
+        </div>
+
+        <div v-else class="multi-profiles-grid">
+          <div
+            v-for="p in ytProfiles"
+            :key="p.id"
+            class="multi-profile-card"
+            :class="{ 'is-disabled': !p.enabled }"
+          >
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+              <div style="min-width: 0; flex: 1;">
+                <div class="card-title-row">
+                  <span class="card-title-text" style="font-size: 0.95rem;">{{ p.title }}</span>
+                  <span class="status-tag" :class="p.enabled ? 'tag-success' : 'tag-warning'" style="font-size: 10px; padding: 2px 7px;">
+                    {{ p.enabled ? 'AKTIF' : 'NONAKTIF' }}
+                  </span>
                 </div>
-                <label class="switch-toggle" title="Aktif / Nonaktif Profil">
-                  <input type="checkbox" :checked="p.enabled" @change="toggleProfileEnabled(p)" />
-                  <span class="slider-round"></span>
-                </label>
+                <div style="font-size: 12px; color: #64748b; margin-top: 4px; word-break: break-all;">
+                  <i class="ti ti-folder"></i> {{ p.folder || 'Folder belum diatur' }}
+                </div>
               </div>
+              <label class="yt-switch" title="Aktif / Nonaktif Profil">
+                <input type="checkbox" :checked="p.enabled" @change="toggleProfileEnabled(p)" />
+                <span class="yt-slider"></span>
+              </label>
+            </div>
 
-              <div style="display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px;">
-                <span class="status-tag tag-info" style="padding: 2px 8px;">
-                  {{ p.mode === 'asap' ? 'ASAP' : (p.mode === 'periodically' ? `Tiap ${p.interval_minutes}m` : (p.upload_times?.join(', ') || '-')) }}
-                </span>
-                <span class="status-tag tag-success" style="padding: 2px 8px;">
-                  Kuota: {{ p.uploaded_today || 0 }} / {{ p.daily_limit === 'unlimited' ? '∞' : p.daily_limit }} hari ini
-                </span>
-                <span class="status-tag tag-warning" style="padding: 2px 8px;">
-                  {{ p.auto_delete_days > 0 ? `Auto-hapus ${p.auto_delete_days} hari (tersapu: ${p.deleted_files_count || 0})` : 'Auto-hapus: Off' }}
-                </span>
-                <span class="status-tag" style="padding: 2px 8px; background: rgba(100,116,139,0.12);">
-                  {{ p.privacy }} &bull; {{ p.has_custom_token ? 'Token Channel Khusus' : 'Token Global' }}
-                </span>
-              </div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px;">
+              <span class="status-tag tag-info" style="padding: 2px 8px;">
+                {{ p.mode === 'asap' ? 'ASAP' : (p.mode === 'periodically' ? `Tiap ${p.interval_minutes}m` : (p.upload_times?.join(', ') || '-')) }}
+              </span>
+              <span class="status-tag tag-success" style="padding: 2px 8px;">
+                Kuota: {{ p.uploaded_today || 0 }} / {{ p.daily_limit === 'unlimited' ? '∞' : p.daily_limit }} hari ini
+              </span>
+              <span class="status-tag tag-warning" style="padding: 2px 8px;">
+                {{ p.auto_delete_days > 0 ? `Auto-hapus ${p.auto_delete_days} hari (tersapu: ${p.deleted_files_count || 0})` : 'Auto-hapus: Off' }}
+              </span>
+              <span class="status-tag tag-secondary" style="padding: 2px 8px;">
+                {{ p.privacy }} &bull; {{ p.niche || 'diskusi_kritis' }} &bull; {{ p.has_custom_token ? 'Token Channel Khusus' : 'Token Global' }}
+              </span>
+            </div>
 
-              <div v-if="p.last_message" style="font-size: 11.5px; color: var(--text-gray); background: rgba(15,23,42,0.03); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);">
-                <b>Status:</b> {{ p.last_message }}
-              </div>
+            <div v-if="p.last_message" class="multi-profile-status">
+              <b>Status:</b> {{ p.last_message }}
+            </div>
 
-              <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px;">
-                <button
-                  type="button"
-                  class="btn-scan-action"
-                  style="padding: 5px 10px; font-size: 11.5px;"
-                  :disabled="runningProfileId === p.id"
-                  @click="runProfileNow(p)"
-                >
-                  <i class="ti ti-loader-2 spin-anim" v-if="runningProfileId === p.id"></i>
-                  <i class="ti ti-player-play" v-else></i>
-                  <span>{{ runningProfileId === p.id ? 'Jalan...' : 'Jalankan' }}</span>
-                </button>
-                <button
-                  type="button"
-                  class="btn-hero-guide"
-                  style="padding: 5px 10px; font-size: 11.5px;"
-                  :disabled="cleaningProfileId === p.id || p.auto_delete_days <= 0"
-                  @click="cleanupProfileNow(p)"
-                >
-                  <i class="ti ti-broom"></i>
-                  <span>Sapu File</span>
-                </button>
-                <button
-                  type="button"
-                  class="btn-hero-settings"
-                  style="padding: 5px 10px; font-size: 11.5px;"
-                  @click="openProfileModal(p)"
-                >
-                  <i class="ti ti-edit"></i>
-                  <span>Edit</span>
-                </button>
-                <button
-                  type="button"
-                  class="btn-hero-guide"
-                  style="padding: 5px 10px; font-size: 11.5px; color: #dc2626; border-color: rgba(239,68,68,0.35); margin-left: auto;"
-                  @click="deleteProfile(p)"
-                >
-                  <i class="ti ti-trash"></i>
-                </button>
-              </div>
+            <div class="multi-profile-actions">
+              <button
+                type="button"
+                class="btn-scan-action"
+                style="padding: 6px 12px; font-size: 12px;"
+                :disabled="runningProfileId === p.id"
+                @click="runProfileNow(p)"
+              >
+                <i class="ti ti-loader-2 spin-anim" v-if="runningProfileId === p.id"></i>
+                <i class="ti ti-player-play" v-else></i>
+                <span>{{ runningProfileId === p.id ? 'Jalan...' : 'Jalankan' }}</span>
+              </button>
+              <button
+                type="button"
+                class="btn-hero-guide"
+                style="padding: 6px 11px; font-size: 12px;"
+                :disabled="cleaningProfileId === p.id || p.auto_delete_days <= 0"
+                @click="cleanupProfileNow(p)"
+              >
+                <i class="ti ti-broom"></i>
+                <span>Sapu File</span>
+              </button>
+              <button
+                type="button"
+                class="btn-hero-settings"
+                style="padding: 6px 12px; font-size: 12px;"
+                @click="openProfileModal(p)"
+              >
+                <i class="ti ti-edit"></i>
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                class="btn-hero-guide"
+                style="padding: 6px 10px; font-size: 12px; color: #dc2626; border-color: rgba(239,68,68,0.35); margin-left: auto;"
+                @click="deleteProfile(p)"
+              >
+                <i class="ti ti-trash"></i>
+              </button>
             </div>
           </div>
         </div>
@@ -2025,191 +1949,24 @@
       </div>
     </div>
 
-    <!-- MODAL BUAT / EDIT PROFIL MULTI-SCHEDULER YOUTUBE -->
-    <div v-if="profileModalOpen" class="modal-backdrop" @click.self="profileModalOpen = false">
-      <div class="modal-box" style="max-width: 720px; width: 96%; max-height: 92vh; overflow-y: auto;">
-        <div class="modal-header">
-          <h3 class="modal-title">
-            <i class="ti ti-layers-intersect text-primary"></i>
-            {{ editingProfileId ? 'Edit Profil Multi-Scheduler YouTube' : 'Buat Profil Multi-Scheduler YouTube' }}
-          </h3>
-          <button type="button" class="btn-close" @click="profileModalOpen = false">&times;</button>
-        </div>
-
-        <form @submit.prevent="saveProfileWithConfirm" class="modal-form" style="gap: 12px;">
-          <div style="display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end;">
-            <div class="meta-field-group">
-              <label class="meta-field-label">Nama Profil Scheduler</label>
-              <input type="text" v-model="profileForm.title" required placeholder="Misal: Channel Shorts / Folder ROGER" class="meta-text-input" />
-            </div>
-            <label style="display: flex; align-items: center; gap: 8px; padding-bottom: 8px; cursor: pointer; font-size: 13px; font-weight: 600;">
-              <input type="checkbox" v-model="profileForm.enabled" />
-              <span>Aktifkan Scheduler Ini</span>
-            </label>
-          </div>
-
-          <div class="meta-field-group">
-            <label class="meta-field-label">Direktori Folder Video Profil Ini (Linux / Docker)</label>
-            <div style="display: flex; gap: 8px;">
-              <input type="text" v-model="profileForm.folder" required placeholder="/media/youtube/ROGER" class="meta-text-input" />
-              <button type="button" class="btn-hero-guide" style="white-space: nowrap;" @click="openFolderBrowser(profileForm.folder, 'profile')">
-                <i class="ti ti-folder-search"></i> Browse Server
-              </button>
-            </div>
-          </div>
-
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
-            <div class="meta-field-group">
-              <label class="meta-field-label">Mode Jadwal</label>
-              <select v-model="profileForm.mode" class="form-select">
-                <option value="asap">As Soon as Possible</option>
-                <option value="specific_days">Hari &amp; Jam Tertentu</option>
-                <option value="periodically">Berkala (Interval)</option>
-              </select>
-            </div>
-            <div class="meta-field-group">
-              <label class="meta-field-label">Kuota Harian (1-10 / Unlimited)</label>
-              <select v-model="profileForm.daily_limit" class="form-select">
-                <option v-for="n in 10" :key="n" :value="String(n)">{{ n }}x Video / Hari</option>
-                <option value="unlimited">Tanpa Batas</option>
-              </select>
-            </div>
-            <div class="meta-field-group">
-              <label class="meta-field-label">Auto-Hapus File Sudah Upload</label>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <input type="number" v-model.number="profileForm.auto_delete_days" min="0" max="365" class="meta-text-input" style="width: 80px; text-align: center;" />
-                <span style="font-size: 12px;">Hari (0=Off)</span>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="profileForm.mode === 'specific_days'" style="padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); background: rgba(15,23,42,0.02); display: flex; flex-direction: column; gap: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-              <span class="meta-field-label" style="margin: 0;">Hari Aktif:</span>
-              <select v-model="profileForm.timezone_offset" class="form-select" style="width: auto; padding: 4px 10px; font-size: 12px;">
-                <option value="7">WIB (UTC+7)</option>
-                <option value="8">WITA (UTC+8)</option>
-                <option value="9">WIT (UTC+9)</option>
-                <option value="0">UTC (UTC+0)</option>
-              </select>
-            </div>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <button
-                v-for="d in daysList"
-                :key="d.key"
-                type="button"
-                class="limit-pill-btn"
-                :class="{ 'is-active': profileForm.active_days.includes(d.key) }"
-                @click="toggleProfileDay(d.key)"
-              >
-                {{ d.label }}
-              </button>
-            </div>
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-              <input type="time" v-model="profileNewTime" class="meta-text-input" style="width: 135px;" />
-              <button type="button" class="btn-scan-action" style="padding: 6px 12px; font-size: 12px;" :disabled="profileForm.upload_times.length >= 10" @click="addProfileTime">
-                <i class="ti ti-plus"></i> Tambah Jam ({{ profileForm.upload_times.length }}/10)
-              </button>
-            </div>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              <span v-for="t in profileForm.upload_times" :key="t" class="status-tag tag-success" style="display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; font-size: 12px;">
-                <b>{{ t }}</b>
-                <button type="button" @click="profileForm.upload_times = profileForm.upload_times.filter(x => x !== t)" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;">&times;</button>
-              </span>
-            </div>
-          </div>
-
-          <div v-if="profileForm.mode === 'periodically'" style="display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <span class="meta-field-label" style="margin: 0;">Setiap:</span>
-            <input type="number" v-model.number="profileIntervalVal" min="1" max="1440" class="meta-text-input" style="width: 90px;" />
-            <select v-model="profileIntervalUnit" class="form-select" style="width: auto;">
-              <option value="minutes">Menit</option>
-              <option value="hours">Jam</option>
-            </select>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr; gap: 10px;">
-            <div class="meta-field-group">
-              <label class="meta-field-label">Format Judul Video (isi <code>{filename}</code> atau <code>{smart_title}</code>)</label>
-              <input type="text" v-model="profileForm.title_format" placeholder="{filename} atau {smart_title}" class="meta-text-input" />
-            </div>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
-            <div class="meta-field-group">
-              <label class="meta-field-label">Tema / Niche Konten</label>
-              <select v-model="profileForm.niche" class="form-select" @change="onNicheChanged('profile')">
-                <option v-for="n in youtubeNiches" :key="n.key" :value="n.key">
-                  {{ n.label }} ({{ n.sample_channels }})
-                </option>
-              </select>
-            </div>
-            <div class="meta-field-group">
-              <label class="meta-field-label">Kategori Resmi YouTube</label>
-              <select v-model="profileForm.category" class="form-select" @change="onCategoryChanged('profile')">
-                <option v-for="cat in youtubeCategories" :key="cat.id" :value="cat.id">
-                  {{ cat.label }} ({{ cat.id }})
-                </option>
-              </select>
-            </div>
-            <div class="meta-field-group">
-              <label class="meta-field-label">Mode Judul Otomatis</label>
-              <select v-model="profileForm.ai_title_mode" class="form-select">
-                <option value="hybrid">✨ Hybrid (Gemini + Lokal)</option>
-                <option value="local">⚡ Smart Rule Lokal</option>
-                <option value="gemini">🤖 Gemini Utama</option>
-                <option value="off">📝 Nama File Asli</option>
-              </select>
-            </div>
-            <div class="meta-field-group">
-              <label class="meta-field-label">Visibilitas</label>
-              <select v-model="profileForm.privacy" class="form-select">
-                <option value="public">Publik (Public)</option>
-                <option value="unlisted">Tidak Publik (Unlisted)</option>
-                <option value="private">Pribadi (Private)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="meta-field-group">
-            <label class="meta-field-label">Deskripsi Template Profil</label>
-            <textarea v-model="profileForm.description" rows="2" class="meta-text-input" placeholder="Gunakan {filename} dan {date}"></textarea>
-          </div>
-
-          <div class="meta-field-group">
-            <label class="meta-field-label">Mode Thumbnail Profil Ini</label>
-            <select v-model="profileForm.thumbnail_mode" class="form-select">
-              <option value="auto_frame">🎞️ Auto-Frame Video (FFmpeg) / Gambar Sidecar</option>
-              <option value="custom_default">🖼️ Gunakan Thumbnail Default Server</option>
-              <option value="none">⚪ Bawaan YouTube</option>
-            </select>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-            <div class="meta-field-group">
-              <div class="field-label-line">
-                <label class="meta-field-label">Tags Profil (pisahkan koma)</label>
-                <button type="button" class="btn-change-template-link" style="font-size: 11px;" @click="applyCategoryTagsFor('profile')">
-                  <i class="ti ti-tags"></i> Tag Kategori
-                </button>
-              </div>
-              <textarea v-model="profileForm.tags" rows="2" placeholder="sains, teknologi, shorts, ..." class="meta-textarea"></textarea>
-            </div>
-            <div class="meta-field-group">
-              <label class="meta-field-label">Refresh Token Channel Khusus (Opsional)</label>
-              <input type="text" v-model="profileForm.refresh_token" placeholder="Kosongkan untuk pakai OAuth Global" class="meta-text-input font-mono" />
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" @click="profileModalOpen = false">Batal</button>
-            <button type="submit" class="btn btn-primary" :disabled="isSavingProfile">
-              <i class="ti ti-device-floppy"></i>
-              <span>{{ isSavingProfile ? 'Menyimpan...' : 'Simpan Profil Scheduler' }}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <!-- SHARED MULTI-SCHEDULER YOUTUBE MODAL -->
+    <YoutubeSchedulerModal
+      :show="profileModalOpen"
+      :profile="editingProfile"
+      :categories="youtubeCategories"
+      :niches="youtubeNiches"
+      :default-folder="settings.scheduler_folder || '/media/youtube'"
+      :default-title-format="settings.default_title_format || '{filename}'"
+      :default-description="settings.default_description || ''"
+      :default-tags="settings.default_tags || ''"
+      :default-privacy="schedulerPrivacy || settings.default_privacy || 'public'"
+      :default-category="settings.default_category || '28'"
+      :default-niche="settings.default_niche || 'diskusi_kritis'"
+      :default-ai-mode="settings.ai_title_mode || 'hybrid'"
+      :default-thumb-mode="schedulerThumbnailMode || settings.default_thumbnail_mode || 'auto_frame'"
+      @close="profileModalOpen = false"
+      @saved="fetchProfiles"
+    />
   </div>
 </template>
 
@@ -2260,33 +2017,9 @@ const autoDeleteDays = ref(7)
 const isCleaningUpGlobal = ref(false)
 const ytProfiles = ref([])
 const profileModalOpen = ref(false)
-const editingProfileId = ref(null)
-const isSavingProfile = ref(false)
+const editingProfile = ref(null)
 const runningProfileId = ref(null)
 const cleaningProfileId = ref(null)
-const profileNewTime = ref('19:00')
-const profileIntervalVal = ref(30)
-const profileIntervalUnit = ref('minutes')
-const profileForm = reactive({
-  title: '',
-  folder: '/media/youtube',
-  enabled: true,
-  mode: 'specific_days',
-  active_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
-  upload_times: ['09:00', '17:00'],
-  daily_limit: '2',
-  timezone_offset: '7',
-  auto_delete_days: 7,
-  title_format: '{filename}',
-  description: '',
-  tags: '',
-  privacy: 'unlisted',
-  category: '28',
-  niche: 'diskusi_kritis',
-  ai_title_mode: 'hybrid',
-  thumbnail_mode: 'auto_frame',
-  refresh_token: ''
-})
 
 const selectedNiche = ref('diskusi_kritis')
 const youtubeNiches = ref([])
@@ -3213,11 +2946,6 @@ const openFolderBrowser = async (targetPath = '', targetMode = '') => {
 
 const confirmSelectedServerFolder = async () => {
   if (!folderModal.current_path) return
-  if (folderModal.target === 'profile') {
-    profileForm.folder = folderModal.current_path
-    folderModal.show = false
-    return
-  }
   settings.value.scheduler_folder = folderModal.current_path
   folderModal.show = false
   await saveSchedulerSettings()
@@ -3252,123 +2980,8 @@ const fetchProfiles = async () => {
 }
 
 const openProfileModal = (profile = null) => {
-  if (profile) {
-    editingProfileId.value = profile.id
-    profileForm.title = profile.title || ''
-    profileForm.folder = profile.folder || ''
-    profileForm.enabled = Boolean(profile.enabled)
-    profileForm.mode = profile.mode || 'specific_days'
-    profileForm.active_days = Array.isArray(profile.active_days) && profile.active_days.length ? [...profile.active_days] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
-    profileForm.upload_times = Array.isArray(profile.upload_times) ? [...profile.upload_times] : ['09:00', '17:00']
-    profileForm.daily_limit = String(profile.daily_limit || '2')
-    profileForm.timezone_offset = String(profile.timezone_offset || '7')
-    profileForm.auto_delete_days = profile.auto_delete_days ?? 7
-    profileForm.title_format = profile.title_format || settings.value.default_title_format || '{filename}'
-    profileForm.description = profile.description || ''
-    profileForm.tags = profile.tags || ''
-    profileForm.privacy = profile.privacy || 'unlisted'
-    profileForm.category = profile.category || '28'
-    profileForm.niche = profile.niche || settings.value.default_niche || 'diskusi_kritis'
-    profileForm.ai_title_mode = profile.ai_title_mode || 'hybrid'
-    profileForm.thumbnail_mode = profile.thumbnail_mode || 'auto_frame'
-    profileForm.refresh_token = profile.has_custom_token ? '__KEEP__' : ''
-    const iv = Number(profile.interval_minutes || 30)
-    if (iv >= 60 && iv % 60 === 0) {
-      profileIntervalUnit.value = 'hours'
-      profileIntervalVal.value = iv / 60
-    } else {
-      profileIntervalUnit.value = 'minutes'
-      profileIntervalVal.value = iv
-    }
-  } else {
-    editingProfileId.value = null
-    profileForm.title = ''
-    profileForm.folder = settings.value.scheduler_folder || '/media/youtube'
-    profileForm.enabled = true
-    profileForm.mode = 'specific_days'
-    profileForm.active_days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
-    profileForm.upload_times = ['09:00', '17:00']
-    profileForm.daily_limit = '2'
-    profileForm.timezone_offset = '7'
-    profileForm.auto_delete_days = 7
-    profileForm.title_format = settings.value.default_title_format || '{filename}'
-    profileForm.description = settings.value.default_description || ''
-    profileForm.category = settings.value.default_category || '28'
-    profileForm.niche = settings.value.default_niche || 'diskusi_kritis'
-    profileForm.ai_title_mode = settings.value.ai_title_mode || 'hybrid'
-    profileForm.tags = settings.value.default_tags || categoryDefaultTags.value[profileForm.category] || ''
-    profileForm.privacy = schedulerPrivacy.value || settings.value.default_privacy || 'public'
-    profileForm.thumbnail_mode = schedulerThumbnailMode.value || settings.value.default_thumbnail_mode || 'auto_frame'
-    profileForm.refresh_token = ''
-    profileIntervalUnit.value = 'minutes'
-    profileIntervalVal.value = 30
-  }
+  editingProfile.value = profile ? { ...profile } : null
   profileModalOpen.value = true
-}
-
-const toggleProfileDay = (key) => {
-  if (profileForm.active_days.includes(key)) {
-    profileForm.active_days = profileForm.active_days.filter(d => d !== key)
-  } else {
-    profileForm.active_days.push(key)
-  }
-}
-
-const addProfileTime = () => {
-  const val = (profileNewTime.value || '').trim()
-  if (!val || profileForm.upload_times.length >= 10) return
-  if (!profileForm.upload_times.includes(val)) {
-    profileForm.upload_times = [...profileForm.upload_times, val].sort()
-  }
-}
-
-const saveProfileWithConfirm = async () => {
-  const ivMins = profileIntervalUnit.value === 'hours'
-    ? Math.max(1, Math.min(24, Number(profileIntervalVal.value) || 1)) * 60
-    : Math.max(1, Math.min(1440, Number(profileIntervalVal.value) || 30))
-
-  const confirmed = await showConfirm(
-    `Yakin ingin ${editingProfileId.value ? 'memperbarui' : 'membuat'} profil "${profileForm.title}"?\n• Folder: ${profileForm.folder}\n• Kuota: ${profileForm.daily_limit === 'unlimited' ? 'Tanpa Batas' : profileForm.daily_limit + 'x/hari'}\n• Auto-Hapus File: ${profileForm.auto_delete_days > 0 ? profileForm.auto_delete_days + ' hari (Log DB permanen)' : 'Nonaktif'}`,
-    { title: 'Konfirmasi Simpan Profil Scheduler', type: 'warning', confirmText: 'Ya, Simpan Profil' }
-  )
-  if (!confirmed) return
-
-  isSavingProfile.value = true
-  try {
-    const body = {
-      title: profileForm.title.trim(),
-      folder: profileForm.folder.trim(),
-      enabled: profileForm.enabled,
-      mode: profileForm.mode,
-      active_days: profileForm.active_days,
-      upload_times: profileForm.upload_times.slice(0, 10),
-      interval_minutes: ivMins,
-      daily_limit: profileForm.daily_limit,
-      timezone_offset: profileForm.timezone_offset,
-      auto_delete_days: Math.max(0, Math.min(365, Number(profileForm.auto_delete_days) || 0)),
-      title_format: profileForm.title_format,
-      description: profileForm.description,
-      tags: profileForm.tags,
-      privacy: profileForm.privacy,
-      category: profileForm.category,
-      niche: profileForm.niche || 'diskusi_kritis',
-      ai_title_mode: profileForm.ai_title_mode || 'hybrid',
-      thumbnail_mode: profileForm.thumbnail_mode || 'auto_frame',
-      refresh_token: (profileForm.refresh_token || '').trim() || '__CLEAR__'
-    }
-    if (editingProfileId.value) {
-      await apiFetch(`/youtube/schedulers/${editingProfileId.value}`, { method: 'PUT', body })
-    } else {
-      await apiFetch('/youtube/schedulers', { method: 'POST', body })
-    }
-    profileModalOpen.value = false
-    await fetchProfiles()
-    showSuccess(`Profil "${profileForm.title}" berhasil disimpan & tersinkron ke Smart Scheduler! 🚀`, 'Profil Tersimpan')
-  } catch (err) {
-    showError('Gagal menyimpan profil: ' + (err?.data?.detail || err.message), 'Gagal Simpan')
-  } finally {
-    isSavingProfile.value = false
-  }
 }
 
 const toggleProfileEnabled = async (p) => {
